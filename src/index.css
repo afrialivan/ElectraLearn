@@ -1,0 +1,92 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  @apply bg-slate-50 font-sans text-navy-900 antialiased;
+}
+
+::selection {
+  @apply bg-cyan-200 text-navy-900;
+}
+
+/* Slider frekuensi */
+input[type='range'].slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 10px;
+  border-radius: 9999px;
+  outline: none;
+  background: linear-gradient(
+    90deg,
+    #22d3ee 0%,
+    #1685e8 var(--isi, 50%),
+    #dbeafe var(--isi, 50%),
+    #dbeafe 100%
+  );
+}
+
+input[type='range'].slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 4px solid #0a69c4;
+  box-shadow: 0 4px 12px rgba(11, 31, 58, 0.25);
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+input[type='range'].slider::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+
+input[type='range'].slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 4px solid #0a69c4;
+  box-shadow: 0 4px 12px rgba(11, 31, 58, 0.25);
+  cursor: pointer;
+}
+
+/* Scrollbar tipis untuk panel chat & daftar */
+.scrollbar-tipis::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.scrollbar-tipis::-webkit-scrollbar-thumb {
+  background: #b9e2fe;
+  border-radius: 9999px;
+}
+.scrollbar-tipis::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@keyframes melayang {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+.animasi-melayang {
+  animation: melayang 5s ease-in-out infinite;
+}
+
+@keyframes muncul {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animasi-muncul {
+  animation: muncul 0.35s ease-out both;
+}

@@ -1,0 +1,158 @@
+import { useState } from 'react'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import {
+  Atom,
+  BookOpen,
+  Bot,
+  ChartNoAxesCombined,
+  ClipboardList,
+  House,
+  LayoutDashboard,
+  Menu,
+  PenLine,
+  Radio,
+  SlidersHorizontal,
+  Sparkles,
+  X,
+  Zap,
+} from 'lucide-react'
+
+const MENU = [
+  { to: '/', label: 'Beranda', icon: House, akhir: true },
+  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { to: '/materi', label: 'Materi', icon: BookOpen },
+  { to: '/kelola-materi', label: 'Kelola Materi', icon: PenLine },
+  { to: '/spektrum', label: 'Spektrum', icon: Radio },
+  { to: '/simulasi', label: 'Simulasi', icon: SlidersHorizontal },
+  { to: '/latihan', label: 'Latihan Soal', icon: ClipboardList },
+  { to: '/feedback', label: 'AI Feedback', icon: Sparkles },
+  { to: '/tanya-ai', label: 'Tanya AI', icon: Bot },
+  { to: '/progress', label: 'Progress Belajar', icon: ChartNoAxesCombined },
+]
+
+export default function Layout() {
+  const [buka, setBuka] = useState(false)
+  const lokasi = useLocation()
+
+  const judulSekarang =
+    MENU.find((m) => (m.akhir ? lokasi.pathname === '/' : lokasi.pathname.startsWith(m.to)))
+      ?.label ?? 'ElectraLearn'
+
+  const isiSidebar = (
+    <div className="flex h-full flex-col">
+      <Link
+        to="/"
+        onClick={() => setBuka(false)}
+        className="flex items-center gap-3 px-6 py-6"
+      >
+        <span className="grid h-11 w-11 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-cyan-400 text-white shadow-lg shadow-brand-600/30">
+          <Zap size={24} fill="currentColor" />
+        </span>
+        <span>
+          <span className="block text-lg font-extrabold leading-none tracking-tight text-white">
+            Electra<span className="text-cyan-300">Learn</span>
+          </span>
+          <span className="mt-1 block text-[10px] font-semibold uppercase tracking-[0.16em] text-brand-200">
+            Fisika Kelas XII
+          </span>
+        </span>
+      </Link>
+
+      <nav className="scrollbar-tipis flex-1 space-y-1 overflow-y-auto px-3 pb-4">
+        <p className="px-3 pb-2 pt-2 text-[10px] font-extrabold uppercase tracking-[0.18em] text-brand-300/70">
+          Menu Pembelajaran
+        </p>
+        {MENU.map(({ to, label, icon: Icon, akhir }) => (
+          <NavLink
+            key={to}
+            to={to}
+            end={akhir}
+            onClick={() => setBuka(false)}
+            className={({ isActive }) =>
+              `group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all ${
+                isActive
+                  ? 'bg-brand-600 text-white shadow-lg shadow-brand-950/30'
+                  : 'text-brand-100/80 hover:bg-white/10 hover:text-white'
+              }`
+            }
+          >
+            {({ isActive }) => (
+              <>
+                <Icon size={18} className={isActive ? 'text-cyan-200' : 'text-brand-300'} />
+                <span className="flex-1">{label}</span>
+                {isActive && <span className="h-1.5 w-1.5 rounded-full bg-cyan-300" />}
+              </>
+            )}
+          </NavLink>
+        ))}
+      </nav>
+
+      <div className="border-t border-white/10 px-5 py-4">
+        <div className="flex items-center gap-3 rounded-xl bg-white/5 p-3">
+          <span className="grid h-9 w-9 place-items-center rounded-lg bg-cyan-400/15 text-cyan-200">
+            <Atom size={18} />
+          </span>
+          <div className="min-w-0">
+            <p className="truncate text-xs font-bold text-white">Gelombang EM</p>
+            <p className="truncate text-[10px] text-brand-200">Belajar jadi lebih mudah</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 bg-navy-900 lg:block">{isiSidebar}</aside>
+
+      {buka && (
+        <div className="fixed inset-0 z-50 lg:hidden">
+          <button
+            className="absolute inset-0 bg-navy-950/60 backdrop-blur-sm"
+            aria-label="Tutup menu"
+            onClick={() => setBuka(false)}
+          />
+          <aside className="relative h-full w-72 max-w-[85vw] bg-navy-900 shadow-2xl">{isiSidebar}</aside>
+          <button
+            className="absolute right-4 top-4 grid h-10 w-10 place-items-center rounded-xl bg-white/10 text-white"
+            onClick={() => setBuka(false)}
+            aria-label="Tutup"
+          >
+            <X size={20} />
+          </button>
+        </div>
+      )}
+
+      <div className="lg:pl-64">
+        <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-slate-200 bg-white/85 px-4 backdrop-blur-md sm:px-7">
+          <button
+            className="grid h-10 w-10 place-items-center rounded-xl bg-brand-50 text-brand-700 lg:hidden"
+            onClick={() => setBuka(true)}
+            aria-label="Buka menu"
+          >
+            <Menu size={20} />
+          </button>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-extrabold text-navy-900">{judulSekarang}</p>
+            <p className="hidden text-[11px] text-slate-500 sm:block">
+              Explore Electromagnetic Waves with AI
+            </p>
+          </div>
+          <Link
+            to="/tanya-ai"
+            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-brand-600 to-brand-500 px-3 py-2 text-xs font-bold text-white shadow-lg shadow-brand-600/20 transition hover:brightness-110 sm:px-4"
+          >
+            <Bot size={16} />
+            <span className="hidden sm:inline">Tanya AI</span>
+          </Link>
+        </header>
+
+        <main className="mx-auto max-w-7xl px-4 py-7 sm:px-7 sm:py-9">{<Outlet />}</main>
+
+        <footer className="border-t border-slate-200 px-7 py-6 text-center text-xs text-slate-400">
+          © {new Date().getFullYear()} ElectraLearn · Media pembelajaran fisika interaktif untuk siswa SMA
+        </footer>
+      </div>
+    </div>
+  )
+}
