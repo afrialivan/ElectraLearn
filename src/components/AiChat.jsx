@@ -3,6 +3,7 @@ import { Bot, Send, Sparkles, X } from 'lucide-react'
 import { deteksiIntent, saranPertanyaan, tanyaTutor } from '../lib/ai'
 import { tanyaGemini } from '../lib/aiApi'
 import { useAuth } from '../lib/authContext'
+import { usePreview } from '../lib/previewContext'
 
 const GAGAL = 'Maaf, AI sedang tidak bisa dihubungi. Coba lagi sebentar ya.'
 const BATAS_PERTANYAAN = 5
@@ -60,6 +61,7 @@ function sambutan(konteks) {
 
 export function AiChat({ konteks = {}, judul = 'ElectraLearn AI', className = '' }) {
   const { session } = useAuth()
+  const { preview } = usePreview()
   const userId = session?.user?.id
   const [pesan, setPesan] = useState(() => [{ dari: 'ai', teks: sambutan(konteks), id: 'sambutan' }])
   const [input, setInput] = useState('')
@@ -67,7 +69,7 @@ export function AiChat({ konteks = {}, judul = 'ElectraLearn AI', className = ''
   const [kuota, setKuota] = useState(() => bacaKuota(userId))
   const [detik, setDetik] = useState(() => Math.max(0, Math.ceil((kuota.mulai + JENDELA_KUOTA - Date.now()) / 1000)))
   const bawah = useRef(null)
-  const sisa = Math.max(0, BATAS_PERTANYAAN - kuota.jumlah)
+  const sisa = preview ? BATAS_PERTANYAAN : Math.max(0, BATAS_PERTANYAAN - kuota.jumlah)
 
   useEffect(() => {
     bawah.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
@@ -90,6 +92,7 @@ export function AiChat({ konteks = {}, judul = 'ElectraLearn AI', className = ''
   }, [sisa, userId])
 
   const pakaiKuota = () => {
+    if (preview) return true
     const data = bacaKuota(userId)
     if (BATAS_PERTANYAAN - data.jumlah <= 0) return false
     const baru = { mulai: data.mulai, jumlah: data.jumlah + 1 }
@@ -103,7 +106,7 @@ export function AiChat({ konteks = {}, judul = 'ElectraLearn AI', className = ''
     if (!pertanyaan || mengetik) return
 
     const dataKuota = bacaKuota(userId)
-    if (BATAS_PERTANYAAN - dataKuota.jumlah <= 0) {
+    if (!preview && BATAS_PERTANYAAN - dataKuota.jumlah <= 0) {
       setPesan((prev) => [...prev, { dari: 'ai', teks: PESAN_LIMIT, id: `l-${Date.now()}`, gagal: true }])
       setInput('')
       return
@@ -143,9 +146,11 @@ export function AiChat({ konteks = {}, judul = 'ElectraLearn AI', className = ''
     <div className={`flex min-h-0 flex-col ${className}`}>
       <div className={`flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-[11px] ${sisa === 0 ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-slate-100 bg-white text-slate-500'}`}>
         <span className="font-semibold">
-          {sisa === 0
-            ? 'Limit pertanyaan tercapai. Tunggu beberapa saat lagi.'
-            : `Sisa ${sisa} dari ${BATAS_PERTANYAAN} pertanyaan`}
+          {preview
+            ? 'Mode pratinjau: kuota AI tidak dihitung.'
+            : sisa === 0
+              ? 'Limit pertanyaan tercapai. Tunggu beberapa saat lagi.'
+              : `Sisa ${sisa} dari ${BATAS_PERTANYAAN} pertanyaan`}
         </span>
         <span className={sisa === 0 ? 'font-semibold' : 'text-slate-400'}>
           {sisa === 0 ? `Coba lagi dalam ${formatDetik(detik)}` : 'Reset tiap 10 menit'}

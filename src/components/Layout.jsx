@@ -1,12 +1,14 @@
 import { useState } from 'react'
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/authContext'
+import { usePreview } from '../lib/previewContext'
 import {
   Atom,
   BookOpen,
   Bot,
   ChartNoAxesCombined,
   ClipboardList,
+  Eye,
   House,
   KeyRound,
   LayoutDashboard,
@@ -40,8 +42,13 @@ const MENU_ADMIN = [
 export default function Layout() {
   const [buka, setBuka] = useState(false)
   const lokasi = useLocation()
+  const navigate = useNavigate()
   const { profil, signOut } = useAuth()
-  const admin = profil?.role === 'admin'
+  const { preview, mulaiPreview, keluarPreview } = usePreview()
+  const isAdmin = profil?.role === 'admin'
+  const diAdmin = lokasi.pathname.startsWith('/admin')
+  const previewSiswa = isAdmin && preview && !diAdmin
+  const admin = isAdmin && !previewSiswa
   const menu = admin ? MENU_ADMIN : MENU_SISWA
   const beranda = admin ? '/admin' : '/'
 
@@ -108,13 +115,37 @@ export default function Layout() {
       </nav>
 
       <div className="border-t border-white/10 px-5 py-4">
+        {profil?.role === 'admin' && (
+          <button
+            onClick={() => {
+              if (preview) {
+                keluarPreview()
+                navigate('/admin')
+              } else {
+                mulaiPreview()
+                navigate('/')
+              }
+              setBuka(false)
+            }}
+            className={`mb-3 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all ${
+              preview
+                ? 'bg-amber-500 text-white shadow-lg shadow-amber-950/30'
+                : 'bg-white/10 text-cyan-200 hover:bg-white/15 hover:text-white'
+            }`}
+          >
+            <Eye size={18} />
+            <span className="flex-1 text-left">{preview ? 'Keluar Preview' : 'Preview Siswa'}</span>
+          </button>
+        )}
         <div className="flex items-center gap-3 rounded-xl bg-white/5 p-3">
           <span className="grid h-9 w-9 place-items-center rounded-lg bg-cyan-400/15 text-cyan-200">
             <Atom size={18} />
           </span>
           <div className="min-w-0 flex-1">
             <p className="truncate text-xs font-bold text-white">{profil?.nama || profil?.username || 'Siswa'}</p>
-            <p className="truncate text-[10px] text-brand-200">{profil?.role === 'admin' ? 'Administrator' : profil?.kelas || 'Siswa'}</p>
+            <p className="truncate text-[10px] text-brand-200">
+              {previewSiswa ? 'Pratinjau Siswa' : isAdmin ? 'Administrator' : profil?.kelas || 'Siswa'}
+            </p>
           </div>
           <button onClick={signOut} className="rounded-lg p-2 text-cyan-200 hover:bg-white/10" aria-label="Keluar">
             <LogOut size={16} />
@@ -178,6 +209,26 @@ export default function Layout() {
             <LogOut size={16} />
           </button>
         </header>
+
+        {previewSiswa && (
+          <div className="border-b border-amber-200 bg-amber-50 px-4 py-2.5 sm:px-7">
+            <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-2">
+              <Eye size={16} className="text-amber-600" />
+              <p className="flex-1 text-xs font-bold text-amber-800">
+                Mode pratinjau siswa. Progres, jawaban, dan kuota AI tidak disimpan.
+              </p>
+              <button
+                onClick={() => {
+                  keluarPreview()
+                  navigate('/admin')
+                }}
+                className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-amber-700"
+              >
+                Keluar Preview
+              </button>
+            </div>
+          </div>
+        )}
 
         <main className="mx-auto max-w-7xl px-4 py-7 sm:px-7 sm:py-9">{<Outlet />}</main>
 

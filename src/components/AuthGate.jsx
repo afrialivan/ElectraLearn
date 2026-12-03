@@ -1,5 +1,6 @@
 import { Navigate } from 'react-router-dom'
 import { useAuth } from '../lib/authContext'
+import { usePreview } from '../lib/previewContext'
 
 export function RequireAuth({ children }) {
   const { session, profil, memuat, signOut } = useAuth()
@@ -30,6 +31,7 @@ export function RequireAdmin({ children }) {
 
 export function RequireStudent({ children }) {
   const { profil } = useAuth()
-  if (profil?.role === 'admin') return <Navigate to="/admin" replace />
+  const { preview } = usePreview()
+  if (profil?.role === 'admin' && !preview) return <Navigate to="/admin" replace />
   return children
 }

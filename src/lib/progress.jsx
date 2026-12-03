@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { useAuth } from './authContext'
 import { useMateri } from './materiContext'
+import { usePreview } from './previewContext'
 import { supabase } from './supabase'
 
 const AWAL = {
@@ -44,10 +45,16 @@ export function ProgressProvider({ children }) {
   const [data, setData] = useState(() => ({ ...AWAL }))
   const [siap, setSiap] = useState(!supabase)
   const { session } = useAuth()
+  const { preview } = usePreview()
   const userId = session?.user?.id
   const { daftarMateri } = useMateri()
 
   useEffect(() => {
+    if (preview) {
+      setData({ ...AWAL })
+      setSiap(false)
+      return
+    }
     if (!supabase) return
     if (!userId) {
       setSiap(false)
@@ -73,16 +80,17 @@ export function ProgressProvider({ children }) {
         if (aktif) setSiap(true)
       })
     return () => { aktif = false }
-  }, [userId])
+  }, [userId, preview])
 
   useEffect(() => {
-    if (!siap || !userId) return
+    if (!siap || !userId || preview) return
     void simpanKeSupabase(data, userId).catch((err) => {
       console.warn('Gagal menyinkronkan progres ke Supabase:', err)
     })
-  }, [data, siap, userId])
+  }, [data, siap, userId, preview])
 
   const catat = useCallback((jenis, detail) => {
+    if (preview) return
     setData((prev) => ({
       ...prev,
       aktivitas: [
@@ -95,41 +103,45 @@ export function ProgressProvider({ children }) {
         ...prev.aktivitas,
       ].slice(0, 40),
     }))
-  }, [])
+  }, [preview])
 
   const tandaiMateri = useCallback(
     (id, judul) => {
-      if (data.materiDibaca.includes(id)) return
+      if (preview || data.materiDibaca.includes(id)) return
       setData((prev) => ({ ...prev, materiDibaca: [...prev.materiDibaca, id] }))
       catat('materi', `Membaca materi: ${judul}`)
     },
-    [catat, data.materiDibaca],
+    [catat, data.materiDibaca, preview],
   )
 
   const catatSimulasi = useCallback(() => {
+    if (preview) return
     setData((prev) => ({ ...prev, simulasiDipakai: prev.simulasiDipakai + 1 }))
     catat('simulasi', 'Menggunakan simulasi gelombang elektromagnetik')
-  }, [catat])
+  }, [catat, preview])
 
   const catatSoal = useCallback((jumlah) => {
+    if (preview) return
     setData((prev) => ({ ...prev, soalDikerjakan: prev.soalDikerjakan + jumlah }))
     catat('latihan', `Mengerjakan ${jumlah} soal`)
-  }, [catat])
+  }, [catat, preview])
 
   const simpanSkor = useCallback(
     (masukan) => {
+      if (preview) return
       setData((prev) => ({
         ...prev,
         skor: [...prev.skor, { ...masukan, waktu: new Date().toISOString() }].slice(-30),
       }))
       catat('skor', `Menyimpan skor ${masukan.skor}/${masukan.total ?? 100}`)
     },
-    [catat],
+    [catat, preview],
   )
 
   const resetProgress = useCallback(() => {
+    if (preview) return
     setData(AWAL)
-  }, [])
+  }, [preview])
 
   // Materi yang sudah dihapus tidak boleh ikut dihitung.
   const materiDibacaValid = useMemo(

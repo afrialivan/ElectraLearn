@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { gabungNilai, periksaEssay } from '../lib/ai'
 import { nilaiEssay } from '../lib/aiApi'
+import { usePreview } from '../lib/previewContext'
 import { useProgress } from '../lib/progress'
 import { supabase } from '../lib/supabase'
 import { AiDrawer } from '../components/AiChat'
@@ -27,10 +28,12 @@ function toneSkor(skor) {
 
 export default function LatihanSoal() {
   const { catatSoal, simpanSkor } = useProgress()
+  const { preview } = usePreview()
   const [SOAL_OBJEKTIF, setSOAL_OBJEKTIF] = useState([])
   const [SOAL_ESSAY, setSOAL_ESSAY] = useState([])
   const [memuat, setMuat] = useState(true)
   const [sudahKirim, setSudahKirim] = useState(() => {
+    if (preview) return false
     try {
       return JSON.parse(localStorage.getItem('latihan-sudahKirim') || 'false')
     } catch {
@@ -38,6 +41,7 @@ export default function LatihanSoal() {
     }
   })
   const [pilihan, setPilihan] = useState(() => {
+    if (preview) return {}
     try {
       return JSON.parse(localStorage.getItem('latihan-pilihan') || '{}')
     } catch {
@@ -45,6 +49,7 @@ export default function LatihanSoal() {
     }
   })
   const [essay, setEssay] = useState(() => {
+    if (preview) return {}
     try {
       return JSON.parse(localStorage.getItem('latihan-essay') || '{}')
     } catch {
@@ -52,6 +57,7 @@ export default function LatihanSoal() {
     }
   })
   const [hasilEssay, setHasilEssay] = useState(() => {
+    if (preview) return {}
     try {
       return JSON.parse(localStorage.getItem('latihan-hasilEssay') || '{}')
     } catch {
@@ -63,11 +69,12 @@ export default function LatihanSoal() {
   const [konteksAi, setKonteksAi] = useState({})
 
   useEffect(() => {
+    if (preview) return
     localStorage.setItem('latihan-sudahKirim', JSON.stringify(sudahKirim))
     localStorage.setItem('latihan-pilihan', JSON.stringify(pilihan))
     localStorage.setItem('latihan-essay', JSON.stringify(essay))
     localStorage.setItem('latihan-hasilEssay', JSON.stringify(hasilEssay))
-  }, [sudahKirim, pilihan, essay, hasilEssay])
+  }, [sudahKirim, pilihan, essay, hasilEssay, preview])
 
   useEffect(() => {
     if (!supabase) {
@@ -139,6 +146,7 @@ export default function LatihanSoal() {
     setEssay({})
     setHasilEssay({})
     setSudahKirim(false)
+    if (preview) return
     localStorage.removeItem('latihan-sudahKirim')
     localStorage.removeItem('latihan-pilihan')
     localStorage.removeItem('latihan-essay')
