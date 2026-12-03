@@ -41,16 +41,16 @@ Deploy Edge Function untuk pembuatan akun siswa:
 npx supabase login
 npx supabase link --project-ref <project-ref>
 npx supabase secrets set SUPABASE_SECRET_KEY=<secret-key>
-npx supabase functions deploy admin-users
+npx supabase functions deploy admin-users --no-verify-jwt
 ```
 
-Secret key hanya disimpan di Supabase, bukan di `.env.local` atau kode browser.
+Secret key hanya disimpan di Supabase, bukan di `.env.local` atau kode browser. Flag `--no-verify-jwt` wajib karena browser mengirim preflight `OPTIONS` tanpa header `Authorization`. Function tetap memverifikasi token dan role admin di dalam kode.
 
 Deploy Edge Function tutor AI (kunci Gemini juga hanya disimpan sebagai secret):
 
 ```bash
 npx supabase secrets set GEMINI_API_KEY=<kunci-google-ai-studio>
-npx supabase functions deploy chat-ai
+npx supabase functions deploy chat-ai --no-verify-jwt
 ```
 
 Opsional: set `GEMINI_MODEL` untuk mengganti model tanpa mengubah kode (default `gemini-3.5-flash-lite`). Kalau model itu sibuk (503/429), fungsi otomatis mencoba `GEMINI_MODEL_CADANGAN` (default `gemini-flash-lite-latest`).

@@ -1,7 +1,9 @@
 project_id = "rzhenozxjewfetpzoksy"
 
+# Browser memanggil lewat fetch. Preflight OPTIONS tidak membawa Authorization,
+# jadi verifikasi JWT dilakukan di dalam function, bukan di gateway Supabase.
 [functions.admin-users]
-verify_jwt = true
+verify_jwt = false
 
 [functions.chat-ai]
-verify_jwt = true
+verify_jwt = false
