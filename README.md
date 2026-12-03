@@ -40,11 +40,11 @@ Deploy Edge Function untuk pembuatan akun siswa:
 ```bash
 npx supabase login
 npx supabase link --project-ref <project-ref>
-npx supabase secrets set SUPABASE_SECRET_KEY=<service-role-key>
+npx supabase secrets set ADMIN_SERVICE_ROLE_KEY=<service-role-key>
 npx supabase functions deploy admin-users --no-verify-jwt
 ```
 
-Secret key hanya disimpan di Supabase, bukan di `.env.local` atau kode browser. Gunakan **service role key** (`sb_secret_...` atau key `service_role`), bukan anon/publishable key. Flag `--no-verify-jwt` wajib karena browser mengirim preflight `OPTIONS` tanpa header `Authorization`. Function tetap memverifikasi token dan role admin di dalam kode.
+Secret key hanya disimpan di Supabase, bukan di `.env.local` atau kode browser. Gunakan **service role key** (`sb_secret_...` atau key `service_role`), bukan anon/publishable key. Nama secret tidak boleh berawalan `SUPABASE_`; karena itu gunakan `ADMIN_SERVICE_ROLE_KEY`. Kalau tersedia, function tetap memakai `SUPABASE_SERVICE_ROLE_KEY` otomatis lebih dulu. Flag `--no-verify-jwt` wajib karena browser mengirim preflight `OPTIONS` tanpa header `Authorization`. Function tetap memverifikasi token dan role admin di dalam kode.
 
 Kalau function mengembalikan `permission denied for table profiles`, secret kemungkinan berisi anon key. Ganti dengan service role key, lalu jalankan grant `service_role` di `schema.sql`.
 

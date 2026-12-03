@@ -45,10 +45,13 @@ Deno.serve(async (req) => {
   try {
     const url = Deno.env.get('SUPABASE_URL')!
     const kunciPublik = Deno.env.get('SUPABASE_ANON_KEY') ?? Deno.env.get('SUPABASE_PUBLISHABLE_KEY')
-    const kunciRahasia = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY')
-    if (!url || !kunciPublik || !kunciRahasia) throw new Error('Konfigurasi Edge Function belum lengkap.')
-    if (kunciRahasia === kunciPublik || kunciRahasia.startsWith('sb_publishable_')) {
-      throw new Error('SUPABASE_SECRET_KEY harus service role key, bukan anon/publishable key.')
+    const kunciRahasia = [
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'),
+      Deno.env.get('ADMIN_SERVICE_ROLE_KEY'),
+      Deno.env.get('SUPABASE_SECRET_KEY'),
+    ].find((kunci) => kunci && kunci !== kunciPublik && !kunci.startsWith('sb_publishable_'))
+    if (!url || !kunciPublik || !kunciRahasia) {
+      throw new Error('Konfigurasi Edge Function belum lengkap. Set ADMIN_SERVICE_ROLE_KEY dengan service role key.')
     }
 
     const authHeader = req.headers.get('Authorization') ?? ''
