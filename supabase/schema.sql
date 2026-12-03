@@ -87,6 +87,11 @@ alter table public.spektrum enable row level security;
 
 -- RLS hanya menyaring baris; privilege tabel tetap harus diberikan.
 grant usage on schema public to authenticated;
+grant usage on schema public to service_role;
+
+-- Edge Function admin-users memakai service role untuk membuat user Auth
+-- dan menulis profil siswa. Jangan berikan grant ini ke anon.
+grant select, insert, update, delete on public.profiles to service_role;
 
 grant select on public.materi to authenticated;
 grant insert, update, delete on public.materi to authenticated;
