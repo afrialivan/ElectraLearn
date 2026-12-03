@@ -3,14 +3,13 @@ import {
   BookOpen,
   Bot,
   ClipboardList,
-  Clock3,
-  Radio,
   SlidersHorizontal,
   Sparkles,
   TrendingUp,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useProgress } from '../lib/progress'
+import { hitungPersenSkor } from '../lib/skor'
 import { Card, PageHeader, ProgressBar } from '../components/ui'
 
 const MENU = [
@@ -21,28 +20,35 @@ const MENU = [
   { to: '/progress', label: 'Progress Belajar', desc: 'Lihat perkembanganmu', icon: TrendingUp, tone: 'bg-amber-50 text-amber-600' },
 ]
 
-const LABEL_AKTIVITAS = {
-  materi: 'Materi',
-  simulasi: 'Simulasi',
-  latihan: 'Latihan',
-  skor: 'Skor',
-}
-
-function waktuRelatif(iso) {
-  const selisih = Date.now() - new Date(iso).getTime()
-  const menit = Math.floor(selisih / 60000)
-  if (menit < 1) return 'Baru saja'
-  if (menit < 60) return `${menit} menit lalu`
-  const jam = Math.floor(menit / 60)
-  if (jam < 24) return `${jam} jam lalu`
-  return `${Math.floor(jam / 24)} hari lalu`
-}
-
 export default function Dashboard() {
-  const { persentase, materiDibaca, totalMateri, soalDikerjakan, skor, aktivitas } = useProgress()
+  const { persentase, materiDibaca, totalMateri, soalDikerjakan, skor } = useProgress()
   const rataSkor = skor.length
-    ? Math.round(skor.reduce((a, s) => a + (s.skor / (s.total || 100)) * 100, 0) / skor.length)
+    ? Math.round(skor.reduce((a, s) => a + hitungPersenSkor(s), 0) / skor.length)
     : 0
+  const essayDinilai = skor.some((s) => s.jenis === 'essay')
+  const langkahBerikutnya = persentase.materi < 100
+    ? {
+        to: '/materi',
+        judul: 'Lanjutkan materi',
+        deskripsi: `${materiDibaca.length} dari ${totalMateri} submateri sudah dibaca.`,
+      }
+    : persentase.latihan < 100
+      ? {
+          to: '/latihan',
+          judul: 'Kerjakan latihan soal',
+          deskripsi: 'Selesaikan soal objektif untuk menguatkan pemahamanmu.',
+        }
+      : !essayDinilai
+        ? {
+            to: '/latihan',
+            judul: 'Coba soal essay',
+            deskripsi: 'Dapatkan feedback dari AI untuk jawabanmu.',
+          }
+        : {
+            to: '/progress',
+            judul: 'Lihat progress belajar',
+            deskripsi: 'Semua langkah utama sudah selesai. Cek perkembanganmu.',
+          }
 
   return (
     <div>
@@ -66,9 +72,9 @@ export default function Dashboard() {
             </div>
             <div className="grid gap-5 p-6 sm:grid-cols-2">
               <ProgressBar nilai={persentase.materi} label="Materi dibaca" sublabel={`${materiDibaca.length} dari ${totalMateri} submateri`} />
-              <ProgressBar nilai={persentase.simulasi} label="Simulasi" sublabel={`${persentase.simulasi}% dari target 3 kali`} warna="cyan" />
-              <ProgressBar nilai={persentase.latihan} label="Soal dikerjakan" sublabel={`${soalDikerjakan} soal objektif`} warna="ungu" />
-              <ProgressBar nilai={persentase.essay} label="Essay dinilai AI" sublabel={skor.length ? 'Sudah ada feedback' : 'Belum ada feedback'} warna="hijau" />
+              <ProgressBar nilai={persentase.simulasi} label="Simulasi" sublabel="Target 3 kali penggunaan" warna="cyan" />
+              <ProgressBar nilai={persentase.latihan} label="Latihan objektif" sublabel={`${soalDikerjakan} soal dikerjakan`} warna="ungu" />
+              <ProgressBar nilai={persentase.essay} label="Essay sudah dinilai" sublabel={essayDinilai ? 'Sudah ada feedback' : 'Belum ada feedback'} warna="hijau" />
             </div>
           </Card>
 
@@ -96,40 +102,27 @@ export default function Dashboard() {
         <div className="space-y-6">
           <div className="grid grid-cols-2 gap-3">
             <Card className="p-4">
-              <p className="text-xs font-semibold text-slate-500">Soal dikerjakan</p>
+              <p className="text-xs font-semibold text-slate-500">Total soal dikerjakan</p>
               <p className="mt-1 text-2xl font-extrabold text-navy-900">{soalDikerjakan}</p>
+              <p className="mt-1 text-[10px] text-slate-400">Termasuk percobaan ulang</p>
             </Card>
             <Card className="p-4">
-              <p className="text-xs font-semibold text-slate-500">Rata-rata skor</p>
+              <p className="text-xs font-semibold text-slate-500">Rata-rata nilai</p>
               <p className="mt-1 text-2xl font-extrabold text-brand-600">{rataSkor}<span className="text-sm">%</span></p>
+              <p className="mt-1 text-[10px] text-slate-400">Dari latihan & essay</p>
             </Card>
           </div>
 
           <Card className="p-5">
-            <div className="mb-4 flex items-center gap-2">
-              <Clock3 size={17} className="text-brand-600" />
-              <h2 className="text-sm font-extrabold text-navy-900">Aktivitas Terbaru</h2>
+            <div className="mb-3 flex items-center gap-2">
+              <Sparkles size={17} className="text-brand-600" />
+              <h2 className="text-sm font-extrabold text-navy-900">Langkah berikutnya</h2>
             </div>
-            {aktivitas.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-8 text-center">
-                <Radio size={22} className="mx-auto text-slate-300" />
-                <p className="mt-2 text-xs text-slate-500">Belum ada aktivitas. Mulai dari materi pertama, yuk!</p>
-                <Link to="/materi" className="mt-3 inline-block text-xs font-bold text-brand-600">Buka Materi →</Link>
-              </div>
-            ) : (
-              <ul className="space-y-3">
-                {aktivitas.slice(0, 5).map((a) => (
-                  <li key={a.id} className="flex gap-3">
-                    <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-cyan-400 ring-4 ring-cyan-50" />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-bold text-navy-800">{LABEL_AKTIVITAS[a.jenis] ?? a.jenis}</p>
-                      <p className="truncate text-[11px] text-slate-500">{a.detail}</p>
-                    </div>
-                    <span className="shrink-0 text-[10px] text-slate-400">{waktuRelatif(a.waktu)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <p className="text-sm font-extrabold text-navy-900">{langkahBerikutnya.judul}</p>
+            <p className="mt-1 text-[11px] leading-relaxed text-slate-500">{langkahBerikutnya.deskripsi}</p>
+            <Link to={langkahBerikutnya.to} className="mt-3 inline-flex items-center gap-1 text-xs font-extrabold text-brand-600">
+              Mulai sekarang <ArrowRight size={13} />
+            </Link>
           </Card>
 
           <Card className="border-brand-200 bg-gradient-to-br from-brand-50 to-white p-5">

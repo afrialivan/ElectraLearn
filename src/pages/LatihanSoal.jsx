@@ -131,7 +131,7 @@ export default function LatihanSoal() {
 
       catatSoal(Object.keys(pilihan).length + Object.keys(hasil).length)
       if (SOAL_OBJEKTIF.length) {
-        simpanSkor({ skor, total: SOAL_OBJEKTIF.length, jenis: 'objektif' })
+        simpanSkor({ skor: benar, total: SOAL_OBJEKTIF.length, jenis: 'objektif' })
       }
 
       setHasilEssay(hasil)

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useProgress } from '../lib/progress'
+import { hitungPersenSkor, rapikanDetailAktivitas } from '../lib/skor'
 import { Badge, Card, PageHeader, ProgressBar, StatCard } from '../components/ui'
 
 const LABEL = {
@@ -41,7 +42,7 @@ export default function Progress() {
   } = useProgress()
 
   const grafik = skor.slice(-8).map((s) => ({
-    nilai: Math.round((s.skor / (s.total || 100)) * 100),
+    nilai: hitungPersenSkor(s),
     label: s.jenis === 'essay' ? 'Es' : 'Ob',
     id: s.waktu,
   }))
@@ -68,7 +69,7 @@ export default function Progress() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard icon={BookOpen} label="Materi dipelajari" nilai={`${materiDibaca.length}/${totalMateri}`} catatan={`${persentase.materi}% selesai`} tone="biru" />
         <StatCard icon={SlidersHorizontal} label="Simulasi digunakan" nilai={simulasiDipakai} catatan={`${persentase.simulasi}% dari target`} tone="cyan" />
-        <StatCard icon={ClipboardList} label="Soal dikerjakan" nilai={soalDikerjakan} catatan="Soal objektif" tone="ungu" />
+        <StatCard icon={ClipboardList} label="Soal dikerjakan" nilai={soalDikerjakan} catatan="Termasuk percobaan ulang" tone="ungu" />
         <StatCard icon={Target} label="Rata-rata skor" nilai={`${rata}%`} catatan={`${skor.length} penilaian`} tone="kuning" />
       </div>
 
@@ -142,7 +143,7 @@ export default function Progress() {
                       </span>
                       <div className="min-w-0 flex-1 pt-0.5">
                         <p className="text-xs font-extrabold text-navy-800">{info.teks}</p>
-                        <p className="truncate text-[11px] text-slate-500">{a.detail}</p>
+                        <p className="truncate text-[11px] text-slate-500">{rapikanDetailAktivitas(a)}</p>
                         <p className="mt-0.5 text-[10px] text-slate-400">{waktuLengkap(a.waktu)}</p>
                       </div>
                     </li>
