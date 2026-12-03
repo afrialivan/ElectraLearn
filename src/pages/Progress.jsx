@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useProgress } from '../lib/progress'
-import { hitungPersenSkor, rapikanDetailAktivitas } from '../lib/skor'
+import { hitungNilaiSkor, rapikanDetailAktivitas } from '../lib/skor'
 import { Badge, Card, PageHeader, ProgressBar, StatCard } from '../components/ui'
 
 const LABEL = {
@@ -42,7 +42,7 @@ export default function Progress() {
   } = useProgress()
 
   const grafik = skor.slice(-8).map((s) => ({
-    nilai: hitungPersenSkor(s),
+    nilai: hitungNilaiSkor(s),
     label: s.jenis === 'essay' ? 'Es' : 'Ob',
     id: s.waktu,
   }))
@@ -70,7 +70,7 @@ export default function Progress() {
         <StatCard icon={BookOpen} label="Materi dipelajari" nilai={`${materiDibaca.length}/${totalMateri}`} catatan={`${persentase.materi}% selesai`} tone="biru" />
         <StatCard icon={SlidersHorizontal} label="Simulasi digunakan" nilai={simulasiDipakai} catatan={`${persentase.simulasi}% dari target`} tone="cyan" />
         <StatCard icon={ClipboardList} label="Soal dikerjakan" nilai={soalDikerjakan} catatan="Termasuk percobaan ulang" tone="ungu" />
-        <StatCard icon={Target} label="Rata-rata skor" nilai={`${rata}%`} catatan={`${skor.length} penilaian`} tone="kuning" />
+        <StatCard icon={Target} label="Rata-rata skor" nilai={rata} catatan={`Skala 0–100 · ${skor.length} penilaian`} tone="kuning" />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.3fr_1fr]">
@@ -97,7 +97,7 @@ export default function Progress() {
                 <h2 className="text-sm font-extrabold text-navy-900">Grafik skor latihan</h2>
                 <p className="mt-0.5 text-[11px] text-slate-500">Delapan penilaian terakhir</p>
               </div>
-              <Badge tone="biru">Rata-rata {rata}%</Badge>
+              <Badge tone="biru">Rata-rata {rata}</Badge>
             </div>
             {grafik.length ? (
               <div className="mt-6 flex h-44 items-end gap-3 border-b border-slate-200 px-2">
@@ -107,7 +107,7 @@ export default function Progress() {
                     <div
                       className={`w-full max-w-10 rounded-t-lg transition-all duration-500 ${g.nilai >= 75 ? 'bg-brand-500' : g.nilai >= 50 ? 'bg-cyan-400' : 'bg-amber-300'}`}
                       style={{ height: `${Math.max(6, g.nilai)}%` }}
-                      title={`${g.label}: ${g.nilai}%`}
+                      title={`${g.label}: ${g.nilai}`}
                     />
                     <span className="text-[9px] font-bold text-slate-400">{g.label}</span>
                   </div>

@@ -1,4 +1,4 @@
-export function hitungPersenSkor(entri) {
+export function hitungNilaiSkor(entri) {
   const total = Number(entri?.total) || 100
   const skor = Number(entri?.skor) || 0
 
@@ -19,6 +19,6 @@ export function rapikanDetailAktivitas(aktivitas) {
 
   const skor = Number(cocok[1])
   const total = Number(cocok[2]) || 100
-  const persen = skor > total ? skor : Math.round((skor / total) * 100)
-  return `Menyimpan nilai ${Math.min(100, persen)}%`
+  const nilai = skor > total ? skor : Math.round((skor / total) * 100)
+  return `Menyimpan nilai ${Math.min(100, nilai)}`
 }

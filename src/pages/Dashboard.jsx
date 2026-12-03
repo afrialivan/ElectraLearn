@@ -9,7 +9,7 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useProgress } from '../lib/progress'
-import { hitungPersenSkor } from '../lib/skor'
+import { hitungNilaiSkor } from '../lib/skor'
 import { Card, PageHeader, ProgressBar } from '../components/ui'
 
 const MENU = [
@@ -23,7 +23,7 @@ const MENU = [
 export default function Dashboard() {
   const { persentase, materiDibaca, totalMateri, soalDikerjakan, skor } = useProgress()
   const rataSkor = skor.length
-    ? Math.round(skor.reduce((a, s) => a + hitungPersenSkor(s), 0) / skor.length)
+    ? Math.round(skor.reduce((a, s) => a + hitungNilaiSkor(s), 0) / skor.length)
     : 0
   const essayDinilai = skor.some((s) => s.jenis === 'essay')
   const langkahBerikutnya = persentase.materi < 100
@@ -108,8 +108,8 @@ export default function Dashboard() {
             </Card>
             <Card className="p-4">
               <p className="text-xs font-semibold text-slate-500">Rata-rata nilai</p>
-              <p className="mt-1 text-2xl font-extrabold text-brand-600">{rataSkor}<span className="text-sm">%</span></p>
-              <p className="mt-1 text-[10px] text-slate-400">Dari latihan & essay</p>
+              <p className="mt-1 text-2xl font-extrabold text-brand-600">{rataSkor}</p>
+              <p className="mt-1 text-[10px] text-slate-400">Skala 0–100</p>
             </Card>
           </div>
 

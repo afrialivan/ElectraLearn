@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { useAuth } from './authContext'
 import { useMateri } from './materiContext'
 import { usePreview } from './previewContext'
-import { hitungPersenSkor } from './skor'
+import { hitungNilaiSkor } from './skor'
 import { supabase } from './supabase'
 
 const AWAL = {
@@ -134,7 +134,7 @@ export function ProgressProvider({ children }) {
         ...prev,
         skor: [...prev.skor, { ...masukan, waktu: new Date().toISOString() }].slice(-30),
       }))
-      catat('skor', `Menyimpan nilai ${hitungPersenSkor(masukan)}%`)
+      catat('skor', `Menyimpan nilai ${hitungNilaiSkor(masukan)}`)
     },
     [catat, preview],
   )
