@@ -4,7 +4,6 @@ import {
   Bot,
   ClipboardList,
   Clock3,
-  PenLine,
   Radio,
   SlidersHorizontal,
   Sparkles,
@@ -16,7 +15,6 @@ import { Card, PageHeader, ProgressBar } from '../components/ui'
 
 const MENU = [
   { to: '/materi', label: 'Materi', desc: 'Submateri lengkap', icon: BookOpen, tone: 'bg-brand-50 text-brand-600' },
-  { to: '/kelola-materi', label: 'Kelola Materi', desc: 'Edit & tambah materi', icon: PenLine, tone: 'bg-cyan-50 text-cyan-600' },
   { to: '/simulasi', label: 'Simulasi', desc: 'Eksperimen frekuensi', icon: SlidersHorizontal, tone: 'bg-cyan-50 text-cyan-600' },
   { to: '/latihan', label: 'Latihan Soal', desc: 'Objektif & essay', icon: ClipboardList, tone: 'bg-violet-50 text-violet-600' },
   { to: '/tanya-ai', label: 'Tanya AI', desc: 'Tutor pendamping', icon: Bot, tone: 'bg-emerald-50 text-emerald-600' },

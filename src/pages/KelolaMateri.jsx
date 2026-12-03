@@ -141,7 +141,7 @@ export default function KelolaMateri() {
       setNotif({ jenis: 'gagal', teks: hasil.pesan })
       return
     }
-    navigate('/materi')
+    navigate('/admin?tab=materi')
   }
 
   const hapus = async (m) => {
@@ -173,7 +173,7 @@ export default function KelolaMateri() {
   }
 
   const batalkan = () => {
-    navigate('/materi')
+    navigate('/admin?tab=materi')
   }
 
   const jumlahGambar = form.gambar.length
@@ -185,7 +185,7 @@ export default function KelolaMateri() {
         judul="Kelola Materi"
         deskripsi="Tambah, edit, hapus, dan urutkan materi dalam satu daftar. Perubahan disinkronkan ke Supabase, gambar disimpan di Cloudinary, tampil di halaman Materi, ikut dihitung dalam progres, dan dipakai AI sebagai konteks."
         icon={PenLine}
-        aksi={<Tombol to="/materi" variant="sekunder" icon={ArrowLeft}>Kembali ke Materi</Tombol>}
+        aksi={<Tombol to="/admin?tab=materi" variant="sekunder" icon={ArrowLeft}>Kembali ke Admin</Tombol>}
       />
 
       {notif && (

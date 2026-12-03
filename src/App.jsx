@@ -1,13 +1,12 @@
 import { Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import Layout from './components/Layout'
-import { RequireAdmin, RequireAuth } from './components/AuthGate'
+import { RequireAdmin, RequireAuth, RequireStudent } from './components/AuthGate'
 import { AuthProvider } from './lib/authContext'
 import { MateriProvider } from './lib/materiContext'
 import { ProgressProvider } from './lib/progress'
 import Beranda from './pages/Beranda'
 import Dashboard from './pages/Dashboard'
 import Materi from './pages/Materi'
-import KelolaMateri from './pages/KelolaMateri'
 import Spektrum from './pages/Spektrum'
 import Simulasi from './pages/Simulasi'
 import LatihanSoal from './pages/LatihanSoal'
@@ -24,17 +23,18 @@ export default function App() {
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route element={<RequireAuth><Layout /></RequireAuth>}>
-              <Route index element={<Beranda />} />
-              <Route path="dashboard" element={<Dashboard />} />
-              <Route path="materi" element={<Materi />} />
-              <Route path="spektrum" element={<Spektrum />} />
-              <Route path="simulasi" element={<Simulasi />} />
-              <Route path="latihan" element={<LatihanSoal />} />
-              <Route path="tanya-ai" element={<TanyaAI />} />
-              <Route path="progress" element={<Progress />} />
+              <Route element={<RequireStudent><Outlet /></RequireStudent>}>
+                <Route index element={<Beranda />} />
+                <Route path="dashboard" element={<Dashboard />} />
+                <Route path="materi" element={<Materi />} />
+                <Route path="spektrum" element={<Spektrum />} />
+                <Route path="simulasi" element={<Simulasi />} />
+                <Route path="latihan" element={<LatihanSoal />} />
+                <Route path="tanya-ai" element={<TanyaAI />} />
+                <Route path="progress" element={<Progress />} />
+              </Route>
               <Route element={<RequireAdmin><Outlet /></RequireAdmin>}>
                 <Route path="admin" element={<AdminDashboard />} />
-                <Route path="kelola-materi" element={<KelolaMateri />} />
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>

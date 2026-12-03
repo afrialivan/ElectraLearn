@@ -27,3 +27,9 @@ export function RequireAdmin({ children }) {
   if (profil?.role !== 'admin') return <Navigate to="/dashboard" replace />
   return children
 }
+
+export function RequireStudent({ children }) {
+  const { profil } = useAuth()
+  if (profil?.role === 'admin') return <Navigate to="/admin" replace />
+  return children
+}

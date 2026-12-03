@@ -9,7 +9,6 @@ import {
   HeartHandshake,
   Lightbulb,
   Palette,
-  PenLine,
   Radio,
   Sigma,
   Sparkles,
@@ -166,10 +165,7 @@ export default function Materi() {
         : 'Belum ada materi. Admin dapat menambahkannya lewat dashboard.'}
       icon={BookOpen}
       aksi={
-        <>
-          {/* <Tombol to="/kelola-materi" variant="sekunder" icon={PenLine}>Kelola Materi</Tombol> */}
-          <Tombol onClick={() => setAiBuka(true)} variant="gelap" icon={Bot}>Tanya AI</Tombol>
-        </>
+        <Tombol onClick={() => setAiBuka(true)} variant="gelap" icon={Bot}>Tanya AI</Tombol>
       }
     />
   )
@@ -291,9 +287,6 @@ export default function Materi() {
                 >
                   <Bot size={16} className="text-cyan-300" /> Tanya AI tentang materi ini
                 </button>
-                <Tombol to={`/kelola-materi?edit=${materi.id}`} variant="sekunder" icon={PenLine} className="w-full">
-                  Edit materi ini
-                </Tombol>
               </div>
             </div>
           </Card>

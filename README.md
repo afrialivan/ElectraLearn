@@ -75,12 +75,13 @@ npm run preview
 | `/dashboard` | Dashboard murid |
 | `/materi` | Submateri bertahap, urutan bisa diatur dari dashboard admin |
 | `/admin` | Dashboard admin: siswa, materi, soal, password admin |
-| `/kelola-materi` | Tambah/edit materi (admin only) |
 | `/spektrum` | Spektrum elektromagnetik interaktif |
 | `/simulasi` | Simulasi slider frekuensi + visualisasi gelombang |
 | `/latihan` | Soal objektif & essay, feedback muncul setelah semua dikumpulkan |
 | `/tanya-ai` | Chat tutor AI |
 | `/progress` | Progress belajar |
+
+Admin hanya bisa mengakses `/admin`. Siswa tidak bisa mengakses `/admin` dan diarahkan ke `/dashboard`. Sebaliknya, admin yang membuka halaman siswa diarahkan kembali ke `/admin`.
 
 ## Fitur utama
 
@@ -89,7 +90,7 @@ npm run preview
 - **Tutor AI Gemini:** chatbot memanggil Edge Function `chat-ai` yang meneruskan pertanyaan ke Gemini dengan konteks materi, soal, dan spektrum dari Supabase. Konteks disaring dulu ke bagian yang paling relevan dengan pertanyaan (materi teratas, soal hanya jika bertanya tentang latihan, spektrum hanya jika menyebut spektrum/band) agar jawaban fokus. Konteks database jadi acuan; jika pertanyaan masih relevan dengan gelombang elektromagnetik atau fisika SMA, AI boleh menambah penjelasan di luar database (ditandai "Di luar materi database:"), sedangkan pertanyaan di luar topik ditolak. Pertanyaan hitungan `c = f × λ` tetap dihitung lokal agar akurat. Kalau Edge Function belum di-deploy atau jaringan gagal, chatbot menampilkan pesan error; pertanyaan hitungan tetap dijawab lokal. Kunci API tidak pernah masuk ke browser.
 - **Penilaian essay hybrid:** rubrik `kataKunci` di database tetap menentukan skor (deterministik), lalu Gemini menulis ringkasan dan saran perbaikan serta boleh menggeser skor maksimal 10 poin untuk menangkap sinonim. Kalau Gemini gagal, hasil essay tetap tampil memakai rubrik lokal.
 - **Tutor bertahap:** saat konteksnya sedang mengerjakan soal, AI memberi petunjuk langkah demi langkah dan tidak langsung memberi kunci jawaban.
-- **Kelola materi dalam satu daftar:** halaman **Kelola Materi** menyediakan form judul, ringkasan, paragraf, poin penting, contoh, dan upload hingga 3 gambar. Semua materi disatukan, bisa diedit, dihapus, dan diurutkan dengan tombol **Naik** / **Turun**. Perubahan disimpan ke tabel Supabase `materi` lewat kolom `urutan`. Semua materi tampil di halaman Materi sesuai urutan, ikut dihitung progres, dan dipakai sebagai konteks jawaban AI.
+- **Kelola materi dalam satu daftar:** tab **Materi** di dashboard admin menyediakan form judul, ringkasan, paragraf, poin penting, contoh, dan upload hingga 3 gambar. Semua materi disatukan, bisa diedit, dihapus, dan diurutkan dengan tombol **Naik** / **Turun**. Perubahan disimpan ke tabel Supabase `materi` lewat kolom `urutan`. Semua materi tampil di halaman Materi sesuai urutan, ikut dihitung progres, dan dipakai sebagai konteks jawaban AI.
 - **Gambar utuh & format asli:** gambar diunggah ke **Cloudinary** tanpa kompresi, tanpa pengecilan resolusi, dan tanpa konversi format (JPG/PNG/WebP/GIF/AVIF/SVG tetap apa adanya, termasuk transparansi & animasi). Batas 15 MB per file. Alamat gambar disimpan di Supabase bersama metadata materi. Di halaman Materi gambar tampil sesuai rasio aslinya (tanpa crop) dan bisa diklik untuk dibuka dalam lightbox ukuran penuh.
 - **Progress persisten:** materi yang dibaca, simulasi yang dipakai, jumlah soal, skor, dan riwayat aktivitas disimpan di tabel Supabase `progress` per akun. Penyebut materi mengikuti jumlah materi yang ada.
 - **Akun & dashboard admin:** admin membuat akun siswa satu per satu atau lewat import Excel (kolom `NIS`, `Nama`, `Kelas`). Username siswa = NIS, password awal = `belajar`, dan akun hanya bisa login setelah dibuat admin. Admin juga mengelola materi, soal, dan password admin. Di tab Soal, admin bisa mengatur urutan soal dengan tombol Naik/Turun, mengaktifkan/menonaktifkan soal, memilih jawaban benar lewat radio, serta mengisi kata kunci, penjelasan konsep, dan contoh jawaban untuk essay.

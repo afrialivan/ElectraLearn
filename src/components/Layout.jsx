@@ -18,7 +18,7 @@ import {
   Zap,
 } from 'lucide-react'
 
-const MENU = [
+const MENU_SISWA = [
   { to: '/', label: 'Beranda', icon: House, akhir: true },
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/materi', label: 'Materi', icon: BookOpen },
@@ -29,16 +29,17 @@ const MENU = [
   { to: '/progress', label: 'Progress Belajar', icon: ChartNoAxesCombined },
 ]
 
+const MENU_ADMIN = [
+  { to: '/admin', label: 'Dashboard Admin', icon: Shield, akhir: true },
+]
+
 export default function Layout() {
   const [buka, setBuka] = useState(false)
   const lokasi = useLocation()
   const { profil, signOut } = useAuth()
-  const menu = [
-    ...MENU,
-    ...(profil?.role === 'admin'
-      ? [{ to: '/admin', label: 'Admin', desc: 'Kelola sistem', icon: Shield }]
-      : []),
-  ]
+  const admin = profil?.role === 'admin'
+  const menu = admin ? MENU_ADMIN : MENU_SISWA
+  const beranda = admin ? '/admin' : '/'
 
   const judulSekarang =
     menu.find((m) => (m.akhir ? lokasi.pathname === '/' : lokasi.pathname.startsWith(m.to)))
@@ -47,7 +48,7 @@ export default function Layout() {
   const isiSidebar = (
     <div className="flex h-full flex-col">
       <Link
-        to="/"
+        to={beranda}
         onClick={() => setBuka(false)}
         className="flex items-center gap-3 px-6 py-6"
       >
@@ -66,7 +67,7 @@ export default function Layout() {
 
       <nav className="scrollbar-tipis flex-1 space-y-1 overflow-y-auto px-3 pb-4">
         <p className="px-3 pb-2 pt-2 text-[10px] font-extrabold uppercase tracking-[0.18em] text-brand-300/70">
-          Menu Pembelajaran
+          {admin ? 'Menu Admin' : 'Menu Pembelajaran'}
         </p>
         {menu.map(({ to, label, icon: Icon, akhir }) => (
           <NavLink
@@ -147,13 +148,15 @@ export default function Layout() {
               Explore Electromagnetic Waves with AI
             </p>
           </div>
-          <Link
-            to="/tanya-ai"
-            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-brand-600 to-brand-500 px-3 py-2 text-xs font-bold text-white shadow-lg shadow-brand-600/20 transition hover:brightness-110 sm:px-4"
-          >
-            <Bot size={16} />
-            <span className="hidden sm:inline">Tanya AI</span>
-          </Link>
+          {!admin && (
+            <Link
+              to="/tanya-ai"
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-brand-600 to-brand-500 px-3 py-2 text-xs font-bold text-white shadow-lg shadow-brand-600/20 transition hover:brightness-110 sm:px-4"
+            >
+              <Bot size={16} />
+              <span className="hidden sm:inline">Tanya AI</span>
+            </Link>
+          )}
           <button
             onClick={signOut}
             className="grid h-10 w-10 place-items-center rounded-xl bg-slate-100 text-slate-600 lg:hidden"
