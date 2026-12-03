@@ -1,6 +1,6 @@
 # ElectraLearn
 
-Media pembelajaran interaktif **Fisika SMA Kelas XII — Gelombang Elektromagnetik**, dilengkapi tutor AI lokal.
+Media pembelajaran interaktif **Fisika SMA Kelas XII — Gelombang Elektromagnetik**, dilengkapi tutor AI Gemini.
 
 ## Menjalankan aplikasi
 
@@ -8,6 +8,54 @@ Media pembelajaran interaktif **Fisika SMA Kelas XII — Gelombang Elektromagnet
 npm install
 npm run dev
 ```
+
+Sebelum menjalankan, buat `.env.local`:
+
+```env
+VITE_SUPABASE_URL=https://<project-ref>.supabase.co
+VITE_SUPABASE_ANON_KEY=sb_publishable_xxx
+VITE_CLOUDINARY_CLOUD_NAME=<cloud-name>
+VITE_CLOUDINARY_UPLOAD_PRESET=<unsigned-preset>
+```
+
+Jalankan `supabase/schema.sql` lalu `supabase/seed.sql` di Supabase Dashboard → SQL Editor. Schema membuat tabel `materi`, `progress`, `profiles`, `soal`, dan `spektrum`; seed mengisi 8 materi, 10 soal, dan 7 wilayah spektrum. Keduanya aman dijalankan ulang.
+
+### Akun & admin
+
+Di Supabase Dashboard → Authentication → Providers → Email:
+
+- Matikan **Allow new users to sign up**.
+- Matikan **Confirm Email**.
+- Set panjang password minimum `5` agar password awal `admin` diterima.
+
+Buat akun admin sekali di Authentication → Users:
+
+- Email: `admin@electralearn.local`
+- Password: `admin`
+
+Lalu jalankan baris SQL yang ada di bagian bawah `supabase/schema.sql` untuk menandai profil sebagai admin. Password admin bisa diganti di `/admin` → tab **Pengaturan**. Siswa tidak punya menu ganti password.
+
+Deploy Edge Function untuk pembuatan akun siswa:
+
+```bash
+npx supabase login
+npx supabase link --project-ref <project-ref>
+npx supabase secrets set SUPABASE_SECRET_KEY=<secret-key>
+npx supabase functions deploy admin-users
+```
+
+Secret key hanya disimpan di Supabase, bukan di `.env.local` atau kode browser.
+
+Deploy Edge Function tutor AI (kunci Gemini juga hanya disimpan sebagai secret):
+
+```bash
+npx supabase secrets set GEMINI_API_KEY=<kunci-google-ai-studio>
+npx supabase functions deploy chat-ai
+```
+
+Opsional: set `GEMINI_MODEL` untuk mengganti model tanpa mengubah kode (default `gemini-3.5-flash-lite`). Kalau model itu sibuk (503/429), fungsi otomatis mencoba `GEMINI_MODEL_CADANGAN` (default `gemini-flash-lite-latest`).
+
+Data lama di browser (materi, progress, dan gambar IndexedDB) dipindahkan otomatis sekali saat admin login pertama kali setelah upgrade. Setelah berhasil, `localStorage` dan IndexedDB dikosongkan. Sesi login Supabase tetap disimpan browser agar user tidak perlu login ulang setiap refresh.
 
 Buka alamat yang ditampilkan Vite (biasanya `http://localhost:5173`).
 
@@ -23,37 +71,48 @@ npm run preview
 | Rute | Halaman |
 | --- | --- |
 | `/` | Beranda |
+| `/login` | Masuk (username = NIS untuk siswa) |
 | `/dashboard` | Dashboard murid |
-| `/materi` | Submateri bertahap (bawaan + buatan sendiri) |
-| `/kelola-materi` | Tambah/edit materi (termasuk bawaan), upload gambar, reset |
+| `/materi` | Submateri bertahap, urutan bisa diatur dari dashboard admin |
+| `/admin` | Dashboard admin: siswa, materi, soal, password admin |
+| `/kelola-materi` | Tambah/edit materi (admin only) |
 | `/spektrum` | Spektrum elektromagnetik interaktif |
 | `/simulasi` | Simulasi slider frekuensi + visualisasi gelombang |
-| `/latihan` | Soal objektif & essay |
-| `/feedback` | Feedback AI untuk jawaban essay |
+| `/latihan` | Soal objektif & essay, feedback muncul setelah semua dikumpulkan |
 | `/tanya-ai` | Chat tutor AI |
 | `/progress` | Progress belajar |
 
 ## Fitur utama
 
 - **Simulasi real-time:** slider frekuensi 10⁴–10²² Hz (skala log), menghitung `λ = c / f`, mengklasifikasikan jenis gelombang, serta menampilkan bentuk gelombang yang dianimasikan dengan SVG.
-- **Spektrum interaktif:** tujuh wilayah spektrum dengan frekuensi, panjang gelombang, sumber, manfaat, dan dampak.
-- **AI lokal berbasis aturan:** tidak memerlukan API key atau internet. `src/lib/ai.js` berisi tiga fungsi utama: `periksaEssay`, `tanyaTutor`, dan `jelajahSimulasi`. Feedback essay dibuat dari konsep kunci yang benar-benar muncul di jawaban murid, bukan jawaban tetap.
+- **Spektrum interaktif:** tujuh wilayah spektrum dari tabel Supabase `spektrum`, lengkap dengan frekuensi, panjang gelombang, sumber, manfaat, dan dampak.
+- **Tutor AI Gemini:** chatbot memanggil Edge Function `chat-ai` yang meneruskan pertanyaan ke Gemini dengan konteks materi, soal, dan spektrum dari Supabase. Konteks disaring dulu ke bagian yang paling relevan dengan pertanyaan (materi teratas, soal hanya jika bertanya tentang latihan, spektrum hanya jika menyebut spektrum/band) agar jawaban fokus. Konteks database jadi acuan; jika pertanyaan masih relevan dengan gelombang elektromagnetik atau fisika SMA, AI boleh menambah penjelasan di luar database (ditandai "Di luar materi database:"), sedangkan pertanyaan di luar topik ditolak. Pertanyaan hitungan `c = f × λ` tetap dihitung lokal agar akurat. Kalau Edge Function belum di-deploy atau jaringan gagal, chatbot menampilkan pesan error; pertanyaan hitungan tetap dijawab lokal. Kunci API tidak pernah masuk ke browser.
+- **Penilaian essay hybrid:** rubrik `kataKunci` di database tetap menentukan skor (deterministik), lalu Gemini menulis ringkasan dan saran perbaikan serta boleh menggeser skor maksimal 10 poin untuk menangkap sinonim. Kalau Gemini gagal, hasil essay tetap tampil memakai rubrik lokal.
 - **Tutor bertahap:** saat konteksnya sedang mengerjakan soal, AI memberi petunjuk langkah demi langkah dan tidak langsung memberi kunci jawaban.
-- **Materi buatan sendiri & edit materi bawaan:** halaman **Kelola Materi** menyediakan form judul, ringkasan, paragraf, poin penting, contoh, dan upload hingga 3 gambar. Semua materi (termasuk 8 materi bawaan) bisa diedit. Perubahan materi bawaan disimpan sebagai versi lokal di `localStorage` (`electralearn-materi-override-v1`) dan bisa dikembalikan ke isi asli lewat tombol **Reset**. Semua hasil edit tampil di halaman Materi, ikut dihitung progres, dan dipakai sebagai konteks jawaban AI.
-- **Gambar utuh & format asli:** gambar disimpan sebagai file asli di **IndexedDB** (`electralearn-db`) tanpa kompresi, tanpa pengecilan resolusi, dan tanpa konversi format (JPG/PNG/WebP/GIF/AVIF/SVG tetap apa adanya, termasuk transparansi & animasi). Batas 15 MB per file. Di halaman Materi gambar tampil sesuai rasio aslinya (tanpa crop) dan bisa diklik untuk dibuka dalam lightbox ukuran penuh. Metadata teks tetap di `localStorage` dengan batas aman ±3,5 MB.
-- **Progress persisten:** materi yang dibaca, simulasi yang dipakai, jumlah soal, skor, dan riwayat aktivitas disimpan di `localStorage`. Penyebut materi mengikuti jumlah materi yang ada.
+- **Kelola materi dalam satu daftar:** halaman **Kelola Materi** menyediakan form judul, ringkasan, paragraf, poin penting, contoh, dan upload hingga 3 gambar. Semua materi disatukan, bisa diedit, dihapus, dan diurutkan dengan tombol **Naik** / **Turun**. Perubahan disimpan ke tabel Supabase `materi` lewat kolom `urutan`. Semua materi tampil di halaman Materi sesuai urutan, ikut dihitung progres, dan dipakai sebagai konteks jawaban AI.
+- **Gambar utuh & format asli:** gambar diunggah ke **Cloudinary** tanpa kompresi, tanpa pengecilan resolusi, dan tanpa konversi format (JPG/PNG/WebP/GIF/AVIF/SVG tetap apa adanya, termasuk transparansi & animasi). Batas 15 MB per file. Alamat gambar disimpan di Supabase bersama metadata materi. Di halaman Materi gambar tampil sesuai rasio aslinya (tanpa crop) dan bisa diklik untuk dibuka dalam lightbox ukuran penuh.
+- **Progress persisten:** materi yang dibaca, simulasi yang dipakai, jumlah soal, skor, dan riwayat aktivitas disimpan di tabel Supabase `progress` per akun. Penyebut materi mengikuti jumlah materi yang ada.
+- **Akun & dashboard admin:** admin membuat akun siswa satu per satu atau lewat import Excel (kolom `NIS`, `Nama`, `Kelas`). Username siswa = NIS, password awal = `belajar`, dan akun hanya bisa login setelah dibuat admin. Admin juga mengelola materi, soal, dan password admin. Di tab Soal, admin bisa mengatur urutan soal dengan tombol Naik/Turun, mengaktifkan/menonaktifkan soal, memilih jawaban benar lewat radio, serta mengisi kata kunci, penjelasan konsep, dan contoh jawaban untuk essay.
 
 ## Struktur singkat
 
 ```
 src/
-  data/        materi.js, spektrum.js, soal.js
-  lib/         physics.js, ai.js, gambar.js, gambarDB.js, materiContext.jsx, progress.jsx
+  lib/         physics.js, ai.js, gambar.js, gambarDB.js, supabase.js, soal.js, spektrum.js, pengetahuan.js, cloudinary.js, authContext.jsx, materiContext.jsx, progress.jsx, migrasiLokal.js
   components/  Layout, ui, WaveViz, AiChat, GambarMateri
-  pages/       sepuluh halaman aplikasi
+  pages/       halaman aplikasi + admin
+
+scripts/
+  uji-ai.mjs   uji deterministik jawaban AI
+
+supabase/
+  schema.sql   tabel, RLS, grant
+  seed.sql     isi awal materi, soal, spektrum
+  functions/   Edge Function admin-users, chat-ai
 ```
 
 ## Catatan
 
-- AI di sini adalah simulasi berbasis aturan yang berjalan sepenuhnya di browser. Antarmuka `src/lib/ai.js` sengaja dibuat sebagai fungsi murni agar mudah diganti dengan panggilan API nyata kemudian.
+- Tutor AI memakai Gemini lewat Edge Function `chat-ai`; kunci API hanya ada di secret Supabase. Fakta utama diambil dari tabel `materi`, `soal`, dan `spektrum`; penjelasan fisika di luar database tetap diizinkan selama relevan dengan materi, sedangkan pertanyaan di luar topik ditolak.
+- `src/lib/ai.js` tetap murni dan sinkron, dipakai untuk hitungan dan `periksaEssay`. Konteks data dikirim lewat `src/lib/pengetahuan.js`. Uji jawaban dan penilaian essay dengan `node scripts/uji-ai.mjs`.
 - Seluruh ilustrasi, diagram, dan ikon dibuat dengan SVG/CSS serta pustaka `lucide-react`; tidak bergantung pada gambar eksternal.

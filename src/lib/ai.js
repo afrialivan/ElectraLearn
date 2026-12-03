@@ -1,23 +1,59 @@
 /**
- * Mesin AI lokal ElectraLearn.
- * Seluruh fungsi murni dan sinkron: tidak memerlukan API key atau internet.
- * Antarmukanya sengaja dibuat sederhana agar nanti bisa diganti pemanggil API.
+ * Tutor lokal ElectraLearn.
+ * Semua fakta diambil dari data Supabase yang dikirim lewat `konteks`.
+ * Tidak ada pengetahuan hardcoded. Kalau tidak ada sumber, jawab "tidak tahu".
  */
+
+import { C, formatFrekuensi, formatIlmuh, formatPanjang, infoGelombang } from './physics.js'
+
+const SUPER = {
+  '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4',
+  '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9',
+}
+
+const STOP = new Set([
+  'apa', 'apakah', 'bagaimana', 'mengapa', 'kenapa', 'yang', 'dan', 'atau', 'itu',
+  'ini', 'untuk', 'dari', 'dalam', 'dengan', 'pada', 'tentang', 'jelaskan',
+  'jelaskanlah', 'ceritakan', 'sebutkan', 'berikan', 'bisa', 'boleh', 'saya',
+  'kamu', 'dia', 'mereka', 'ada', 'adalah', 'jadi', 'maka', 'kalau', 'jika',
+  'supaya', 'agar', 'sangat', 'lebih', 'paling', 'tidak', 'bukan', 'hanya',
+  'lagi', 'sudah', 'belum', 'ataukah', 'nih', 'ya', 'dong', 'dulk',
+])
+
+const ALIAS_BAND = {
+  radio: ['radio', 'radio fm', 'siaran radio', 'tv analog'],
+  mikro: ['mikro', 'gelombang mikro', 'microwave', 'wifi', 'wi-fi', 'wi fi', 'oven microwave'],
+  inframerah: ['inframerah', 'infra merah', 'remot', 'termometer inframerah'],
+  tampak: ['cahaya tampak', 'cahaya', 'tampak', 'merah', 'ungu', 'warna'],
+  ultraviolet: ['ultraviolet', 'uv', 'sinar uv', 'sinar ultraviolet'],
+  'sinar-x': ['sinar-x', 'sinar x', 'rontgen', 'x-ray', 'x ray'],
+  gamma: ['gamma', 'sinar gamma'],
+}
+
+const SATUAN_F = {
+  hz: 1, khz: 1e3, mhz: 1e6, ghz: 1e9, thz: 1e12, phz: 1e15, ehz: 1e18, ezh: 1e18,
+}
+
+const SATUAN_P = {
+  m: 1, cm: 1e-2, mm: 1e-3, 'µm': 1e-6, um: 1e-6, nm: 1e-9, pm: 1e-12,
+}
 
 function normalisasi(teks = '') {
   return String(teks)
     .toLowerCase()
     .replace(/λ/g, ' lambda ')
     .replace(/×/g, ' x ')
-    .replace(/[^\p{L}\p{N}\s=.,/+\-]/gu, ' ')
+    .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, (d) => `^${[...d].map((c) => SUPER[c]).join('')}`)
+    .replace(/[^\p{L}\p{N}\s=.,/+\-^]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim()
 }
 
-function daftar(items) {
-  if (items.length <= 1) return items[0] ?? ''
-  if (items.length === 2) return `${items[0]} dan ${items[1]}`
-  return `${items.slice(0, -1).join(', ')}, dan ${items[items.length - 1]}`
+function daftar(items = []) {
+  const bersih = items.filter(Boolean)
+  if (bersih.length <= 1) return bersih[0] ?? ''
+  if (bersih.length === 2) return `${bersih[0]} dan ${bersih[1]}`
+  return `${bersih.slice(0, -1).join(', ')}, dan ${bersih[bersih.length - 1]}`
 }
 
 function grade(skor) {
@@ -27,21 +63,75 @@ function grade(skor) {
   return 'Perlu latihan'
 }
 
-/**
- * Menilai jawaban essay berdasarkan konsep kunci, struktur, dan kelengkapan kalimat.
- * Feedback yang dikembalikan selalu merujuk pada apa yang benar-benar ditulis murid.
- */
+function tidakTahu() {
+  return 'Maaf, saya tidak tahu. Pertanyaan itu tidak bisa saya jawab dari materi, soal, dan spektrum yang tersedia di database.'
+}
+
+function kataKunci(teks = '') {
+  return normalisasi(teks)
+    .split(/\s+/)
+    .filter((k) => k.length > 2 && !STOP.has(k) && !/^\d/.test(k))
+}
+
+function skorTeks(teks = '', kata = []) {
+  const isi = normalisasi(teks)
+  return kata.reduce((n, k) => n + (isi.includes(k) ? 1 : 0), 0)
+}
+
+function sebutBand(teks = '') {
+  const q = normalisasi(teks)
+  return Object.keys(ALIAS_BAND).filter((id) =>
+    ALIAS_BAND[id].some((alias) => q.includes(normalisasi(alias))),
+  )
+}
+
+function cariBand(teks = '', spektrum = []) {
+  const q = normalisasi(teks)
+  const disebut = new Set(sebutBand(q))
+  const hasil = []
+  for (const band of spektrum) {
+    const nama = normalisasi(band.nama ?? '')
+    const cocok = disebut.has(band.id) || (nama.length > 2 && q.includes(nama))
+    if (cocok && !hasil.some((b) => b.id === band.id)) hasil.push(band)
+  }
+  return hasil
+}
+
+function ubahKeAngka(mantissa, eksponen, satuan, tabel) {
+  const n = Number(String(mantissa).replace(',', '.'))
+  if (!Number.isFinite(n)) return null
+  const e = eksponen === undefined || eksponen === '' ? 0 : Number(eksponen)
+  if (!Number.isFinite(e)) return null
+  return n * 10 ** e * (tabel[(satuan ?? '').toLowerCase()] ?? 1)
+}
+
+function tangkapNilai(q = '') {
+  const f = q.match(
+    /(?:f|frekuensi|frekuensinya)\s*(?:=\s*)?(\d+(?:[.,]\d+)?)(?:\s*x\s*10\s*\^?\s*(-?\d+))?\s*(hz|khz|mhz|ghz|thz|phz|ehz|ezh)?/,
+  )
+  const p = q.match(
+    /(?:lambda|panjang gelombang)\s*(?:=\s*)?(\d+(?:[.,]\d+)?)(?:\s*x\s*10\s*\^?\s*(-?\d+))?\s*(nm|µm|um|mm|cm|pm|m)?/,
+  )
+  return {
+    f: f ? ubahKeAngka(f[1], f[2], f[3], SATUAN_F) : null,
+    p: p ? ubahKeAngka(p[1], p[2], p[3], SATUAN_P) : null,
+  }
+}
+
+/** Menilai jawaban essay berdasarkan konsep kunci dari soal di database. */
 export function periksaEssay(jawaban = '', soal) {
   const teks = normalisasi(jawaban)
   const jumlahKata = teks.split(/\s+/).filter(Boolean).length
   const ketemu = []
   const belum = []
+  const rincian = []
   let dapat = 0
   let total = 0
 
   ;(soal?.kataKunci ?? []).forEach((kunci) => {
     total += kunci.bobot
     const ada = kunci.kata.some((alias) => teks.includes(normalisasi(alias)))
+    rincian.push({ label: kunci.label, bobot: kunci.bobot, dapat: ada })
     if (ada) {
       dapat += kunci.bobot
       ketemu.push(kunci.label)
@@ -84,6 +174,7 @@ export function periksaEssay(jawaban = '', soal) {
     grade: grade(skor),
     benar: ketemu,
     kurang: belum,
+    rincian,
     penjelasan,
     saran,
     contohJawaban: soal?.contohJawaban ?? '',
@@ -92,221 +183,330 @@ export function periksaEssay(jawaban = '', soal) {
   }
 }
 
-const PENGETAHUAN = {
-  definisi: {
-    judul: 'Pengertian gelombang elektromagnetik',
-    langkah: [
-      'Gelombang elektromagnetik adalah gelombang yang terbentuk dari medan listrik dan medan magnet yang bergetar bersama.',
-      'Arah getar medan listrik dan medan magnet saling tegak lurus, dan keduanya tegak lurus terhadap arah rambat gelombang.',
-      'Karena yang bergetar adalah medan, bukan partikel zat, gelombang ini tidak butuh medium. Itu sebabnya cahaya bisa menembus ruang hampa.',
-    ],
-    contoh: 'Cahaya matahari, gelombang radio, Wi-Fi, dan sinar-X semuanya adalah gelombang elektromagnetik.',
-  },
-  pembentukan: {
-    judul: 'Bagaimana gelombang elektromagnetik terbentuk?',
-    langkah: [
-      'Mulai dari muatan listrik yang bergetar atau berakselerasi, misalnya elektron di dalam antena.',
-      'Muatan yang bergerak menghasilkan medan magnet. Karena gerakannya berubah, medan magnetnya juga berubah.',
-      'Medan magnet yang berubah membangkitkan medan listrik (Hukum Faraday), lalu medan listrik yang berubah membangkitkan medan magnet lagi (Hukum Ampère–Maxwell).',
-      'Rantai saling membangkitkan ini merambat menjauh dari sumber sebagai gelombang elektromagnetik.',
-    ],
-    contoh: 'Bayangkan elektron di antena radio yang bergetar jutaan kali per detik. Getaran itulah yang melepaskan sinyal radio.',
-  },
-  karakteristik: {
-    judul: 'Karakteristik gelombang elektromagnetik',
-    langkah: [
-      'Bersifat transversal: arah getar medan tegak lurus arah rambat.',
-      'Di ruang hampa, kecepatannya selalu c ≈ 3 × 10⁸ m/s untuk semua frekuensi.',
-      'Mengalami pemantulan, pembiasan, difraksi, interferensi, dan polarisasi seperti gelombang pada umumnya.',
-      'Membawa energi. Makin tinggi frekuensinya, makin besar energinya (E = h × f).',
-    ],
-    contoh: 'Sedotan yang tampak bengkok dalam gelas adalah contoh pembiasan cahaya.',
-  },
-  rumus: {
-    judul: 'Hubungan c, f, dan λ',
-    langkah: [
-      'Dalam 1 detik, gelombang bergetar sebanyak f kali. Tiap getaran menempuh jarak λ, maka c = f × λ.',
-      'Rumus turunannya: f = c / λ dan λ = c / f.',
-      'Di ruang hampa c tetap, sehingga f dan λ berbanding terbalik. Jika f naik, λ turun.',
-      'Satuan yang dipakai: c dalam m/s, f dalam Hz, λ dalam m.',
-    ],
-    contoh: 'f = 5 × 10¹⁴ Hz ⇒ λ = (3 × 10⁸)/(5 × 10¹⁴) = 6 × 10⁻⁷ m = 600 nm.',
-  },
-  spektrum: {
-    judul: 'Spektrum elektromagnetik',
-    langkah: [
-      'Urutan dari frekuensi terendah ke tertinggi: radio → mikro → inframerah → cahaya tampak → ultraviolet → sinar-X → gamma.',
-      'Makin ke kanan, frekuensi dan energi naik, sedangkan panjang gelombang turun.',
-      'Cahaya tampak hanya bagian sangat sempit: merah frekuensinya paling rendah, ungu paling tinggi.',
-      'Batas antarwilayah bersifat bertahap, bukan garis tajam.',
-    ],
-    contoh: 'Wi-Fi memakai mikro, remot memakai inframerah, rontgen memakai sinar-X.',
-  },
-  bahaya: {
-    judul: 'Dampak dan bahaya gelombang elektromagnetik',
-    langkah: [
-      'Radio, mikro, inframerah, dan cahaya termasuk non-pengion. Energinya rendah, efek utamanya adalah pemanasan.',
-      'Ultraviolet, sinar-X, dan gamma termasuk pengion. Energinya cukup untuk merusak DNA sel.',
-      'Risiko ditentukan oleh jenis gelombang, intensitas, lama paparan, dan jarak dari sumber.',
-      'Lindungi diri dengan membatasi waktu, menjaga jarak, dan memakai perisai yang sesuai.',
-    ],
-    contoh: 'Memakai tabir surya saat matahari terik dan apron timbal saat pemeriksaan rontgen.',
-  },
-  manfaat: {
-    judul: 'Manfaat gelombang elektromagnetik',
-    langkah: [
-      'Komunikasi: radio, televisi, Wi-Fi, seluler, satelit, dan serat optik.',
-      'Kesehatan: rontgen, CT scan, sterilisasi ultraviolet, dan radioterapi sinar gamma.',
-      'Kehidupan sehari-hari: oven microwave, remot inframerah, lampu LED, dan termometer digital.',
-    ],
-    contoh: 'Saat kamu membuka Wi-Fi, sebenarnya kamu memakai gelombang mikro untuk bertukar data.',
-  },
-  simulasi: {
-    judul: 'Membaca hasil simulasi',
-    langkah: [
-      'Perhatikan nilai frekuensi f di slider, lalu lihat panjang gelombang λ yang dihitung dari λ = c / f.',
-      'Cocokkan nilai f dengan wilayah spektrum untuk mengetahui jenis gelombangnya.',
-      'Bentuk gelombang di layar mengikuti panjang gelombang: makin rapat gelombangnya, makin tinggi frekuensinya.',
-      'Terakhir, kaitkan jenis gelombang itu dengan manfaat dan potensi dampaknya.',
-    ],
-    contoh: 'Coba geser slider ke kanan: frekuensi naik, gelombang makin rapat, dan jenisnya berubah dari radio menuju gamma.',
-  },
-  soal: {
-    judul: 'Bertahap, bukan jawaban instan',
-    langkah: [
-      'Sebagai tutor, saya akan memberi petunjuk dulu supaya kamu bisa berlatih berpikir, bukan sekadar menyalin jawaban.',
-      'Langkah 1: baca pertanyaan dan temukan besaran yang diketahui (misalnya f atau λ).',
-      'Langkah 2: pilih rumus yang sesuai. Untuk gelombang elektromagnetik, gunakan c = f × λ.',
-      'Langkah 3: substitusikan angka beserta satuan, lalu hitung dan cek kembali masuk akal tidaknya hasilnya.',
-    ],
-    contoh: 'Coba tulis jawabanmu sendiri, lalu gunakan tombol Periksa dengan AI agar saya bisa memberi masukan yang spesifik.',
-  },
-}
+const BATAS_GESER = 10
 
-const URUTAN_INTEN = [
-  ['simulasi', /simulasi|slider|hasil simulasi|grafik gelombang|perubahan frekuensi/i],
-  ['soal', /soal|jawaban|jawab|kerjakan|pembahasan|petunjuk|hint|nilai saya|skor saya/i],
-  ['bahaya', /bahaya|dampak|risiko|kanker|berbahaya|tidak aman|pengion|radiasi/i],
-  ['manfaat', /manfaat|kegunaan|digunakan untuk|aplikasi|fungsi/i],
-  ['spektrum', /spektrum|jenis|urutan|radio|mikro|inframerah|ultraviolet|\buv\b|sinar[- ]?x|gamma|cahaya tampak|warna/i],
-  ['rumus', /rumus|hubungan|hitung|perhitungan|panjang gelombang|frekuensi|c\s*=\s*f|lambda|λ/i],
-  ['pembentukan', /terbentuk|pembentukan|bagaimana|mengapa|medan listrik|medan magnet|induksi/i],
-  ['karakteristik', /karakteristik|sifat|ciri|transversal|merambat|kecepatan/i],
-  ['definisi', /pengertian|definisi|apa itu|apakah|artinya|mengerti/i],
-]
+/** Gabungkan skor rubrik lokal dengan penilaian Gemini. */
+export function gabungNilai(lokal, gemini) {
+  const skorGemini = Number(gemini?.skor)
+  if (!Number.isFinite(skorGemini)) return { ...lokal, sumber: 'lokal' }
 
-export function deteksiIntent(pertanyaan) {
-  for (const [id, pola] of URUTAN_INTEN) {
-    if (pola.test(pertanyaan)) return id
-  }
-  return null
-}
-
-/** Narasi otomatis untuk hasil simulasi yang sedang dilihat murid. */
-export function jelajahSimulasi(info) {
-  if (!info?.band) return 'Geser slider frekuensi untuk melihat penjelasan otomatis.'
-  return (
-    `Saat ini kamu memilih ${info.band.nama} dengan frekuensi ${info.fTeks} ` +
-    `(${info.fIlmuh} Hz). Memakai c = f × λ, panjang gelombangnya adalah ` +
-    `λ = c / f = ${info.lambdaTeks} (${info.lambdaIlmuh} m).\n\n` +
-    `Karena ${info.band.nama} berada di wilayah itu, gelombang ini biasa dipakai untuk ` +
-    `${info.band.manfaat[0].toLowerCase()}. ${info.band.dampak}`
+  const skor = Math.max(
+    0,
+    Math.min(100, Math.round(Math.max(lokal.skor - BATAS_GESER, Math.min(lokal.skor + BATAS_GESER, skorGemini)))),
   )
+  const saran = Array.isArray(gemini?.saran) ? gemini.saran.map(String).filter(Boolean).slice(0, 4) : []
+
+  return {
+    ...lokal,
+    skor,
+    grade: grade(skor),
+    penjelasan: String(gemini?.penjelasan ?? '').trim() || lokal.penjelasan,
+    saran: saran.length ? saran : lokal.saran,
+    sumber: 'gemini',
+  }
 }
 
-/** Memilih bagian materi yang paling relevan dengan pertanyaan murid. */
-function jawabDariMateri(pertanyaan, materi) {
-  const judul = materi.judul || 'materi ini'
-  const potongan = [
-    ...(materi.paragraf ?? []).map((teks) => ({ teks, bobot: 1 })),
-    ...(materi.poin ?? []).map((p) => ({ teks: `${p.judul}: ${p.isi}`, bobot: 2 })),
-    ...(materi.contoh ?? []).map((c) => ({ teks: `Contoh: ${c}`, bobot: 1 })),
+/** Narasi untuk hasil simulasi yang sedang dilihat murid. */
+export function jelajahSimulasi(info) {
+  if (!info?.band) return 'Maaf, saya tidak tahu. Data simulasi belum tersedia.'
+  const band = info.band
+  const manfaat = Array.isArray(band.manfaat) ? band.manfaat.filter(Boolean) : []
+  const bagian = [
+    `Saat ini kamu memilih ${band.nama} dengan frekuensi ${info.fTeks ?? '—'} (${info.fIlmuh ?? '—'} Hz).`,
+    `Memakai c = f × λ, panjang gelombangnya λ = c / f = ${info.lambdaTeks ?? '—'} (${info.lambdaIlmuh ?? '—'} m).`,
   ]
+  if (manfaat.length) bagian.push(`Wilayah ini biasa dipakai untuk ${manfaat[0].toLowerCase()}.`)
+  if (band.dampak) bagian.push(band.dampak)
+  return bagian.join('\n\n')
+}
 
-  const kataTanya = normalisasi(pertanyaan).split(' ').filter((k) => k.length > 3)
-  const urutan = potongan
-    .map((item) => {
-      const isi = normalisasi(item.teks)
-      const cocok = kataTanya.filter((k) => isi.includes(k)).length
-      return { ...item, skor: cocok * item.bobot }
-    })
+function jawabHitung(q = '', konteks = {}) {
+  const { f, p } = tangkapNilai(q)
+  if (f === null && p === null) return tidakTahu()
+
+  if (f !== null && f > 0) {
+    const lambda = C / f
+    const band = infoGelombang(f, konteks.spektrum ?? []).band
+    return [
+      'Perhitungan:',
+      `Diketahui f = ${formatIlmuh(f, 2)} Hz (${formatFrekuensi(f)}).`,
+      `Rumus: λ = c / f, dengan c = ${formatIlmuh(C, 0)} m/s.`,
+      `λ = (${formatIlmuh(C, 0)}) / (${formatIlmuh(f, 2)}) = ${formatIlmuh(lambda, 2)} m = ${formatPanjang(lambda)}.`,
+      '',
+      band?.nama
+        ? `Frekuensi itu termasuk ${band.nama} (${band.rentangFrekuensi ?? '-'}).`
+        : 'Frekuensi itu berada di luar data spektrum yang tersedia.',
+    ].join('\n')
+  }
+
+  if (p !== null && p > 0) {
+    const frekuensi = C / p
+    const band = infoGelombang(frekuensi, konteks.spektrum ?? []).band
+    return [
+      'Perhitungan:',
+      `Diketahui λ = ${formatIlmuh(p, 2)} m (${formatPanjang(p)}).`,
+      `Rumus: f = c / λ, dengan c = ${formatIlmuh(C, 0)} m/s.`,
+      `f = (${formatIlmuh(C, 0)}) / (${formatIlmuh(p, 2)}) = ${formatIlmuh(frekuensi, 2)} Hz (${formatFrekuensi(frekuensi)}).`,
+      '',
+      band?.nama
+        ? `Panjang gelombang itu termasuk ${band.nama} (${band.rentangPanjang ?? '-'}).`
+        : 'Panjang gelombang itu berada di luar data spektrum yang tersedia.',
+    ].join('\n')
+  }
+
+  return tidakTahu()
+}
+
+function jawabBand(pertanyaan = '', band, konteks = {}) {
+  if (!band) return tidakTahu()
+  const q = normalisasi(pertanyaan)
+  const fokusBahaya = /bahaya|dampak|risiko|berbahaya|aman|kanker|pengion|tidak aman/.test(q)
+  const fokusManfaat = /manfaat|kegunaan|digunakan|fungsi|aplikasi|gunanya/.test(q)
+  const fokusSumber = /sumber|berasal|dari mana|asal/.test(q)
+  const fokusContoh = /contoh|misal/.test(q)
+  const fokusDeskripsi =
+    !fokusBahaya && !fokusManfaat && !fokusSumber && !fokusContoh ||
+    /apa itu|pengertian|jelaskan|tentang/.test(q)
+
+  const bagian = [`${band.nama} — ${band.rentangFrekuensi || '-'}`]
+  if (fokusDeskripsi && band.deskripsi) bagian.push(band.deskripsi)
+  if (fokusSumber && band.sumber) bagian.push(`Sumber: ${band.sumber}`)
+
+  const manfaat = Array.isArray(band.manfaat) ? band.manfaat.filter(Boolean) : []
+  const contoh = Array.isArray(band.contoh) ? band.contoh.filter(Boolean) : []
+
+  if (fokusManfaat) {
+    if (manfaat.length) bagian.push(`Manfaat: ${daftar(manfaat)}.`)
+    else return tidakTahu()
+  }
+  if (fokusBahaya) {
+    if (band.dampak) bagian.push(`Dampak: ${band.dampak}`)
+    else return tidakTahu()
+  }
+  if (fokusContoh) {
+    if (contoh.length) bagian.push(`Contoh: ${daftar(contoh)}.`)
+    else return tidakTahu()
+  }
+
+  if (bagian.length === 1) {
+    if (band.deskripsi) bagian.push(band.deskripsi)
+    else return tidakTahu()
+  }
+  if (band.rentangPanjang) bagian.push(`Panjang gelombang: ${band.rentangPanjang}.`)
+  if (konteks.info?.band?.id === band.id && konteks.info.fTeks) {
+    bagian.push(`Pada slider saat ini: f = ${konteks.info.fTeks}, λ = ${konteks.info.lambdaTeks ?? '-'}.`)
+  }
+  return bagian.join('\n')
+}
+
+function jawabBandingkan(a = null, b = null, konteks = {}) {
+  if (!a || !b || a.id === b.id) return tidakTahu()
+  const urutan = konteks.spektrum ?? []
+  const ia = urutan.findIndex((s) => s.id === a.id)
+  const ib = urutan.findIndex((s) => s.id === b.id)
+  const manfaatA = Array.isArray(a.manfaat) ? a.manfaat.filter(Boolean) : []
+  const manfaatB = Array.isArray(b.manfaat) ? b.manfaat.filter(Boolean) : []
+
+  const bagian = [
+    `Perbandingan ${a.nama} dan ${b.nama}:`,
+    `• Frekuensi — ${a.nama}: ${a.rentangFrekuensi ?? '-'}; ${b.nama}: ${b.rentangFrekuensi ?? '-'}.`,
+    `• Panjang gelombang — ${a.nama}: ${a.rentangPanjang ?? '-'}; ${b.nama}: ${b.rentangPanjang ?? '-'}.`,
+  ]
+  if (ia >= 0 && ib >= 0) {
+    const tinggi = ia > ib ? a : b
+    const rendah = ia > ib ? b : a
+    bagian.push(`• Energi: ${tinggi.nama} lebih tinggi daripada ${rendah.nama} karena frekuensinya lebih besar.`)
+  }
+  if (manfaatA.length && manfaatB.length) {
+    bagian.push(`• Manfaat ${a.nama}: ${daftar(manfaatA)}.`)
+    bagian.push(`• Manfaat ${b.nama}: ${daftar(manfaatB)}.`)
+  }
+  if (a.dampak || b.dampak) {
+    bagian.push(`• Dampak ${a.nama}: ${a.dampak ?? '-'}`)
+    bagian.push(`• Dampak ${b.nama}: ${b.dampak ?? '-'}`)
+  }
+  return bagian.join('\n')
+}
+
+function jawabSpektrum(konteks = {}) {
+  const daftarBand = konteks.spektrum ?? []
+  if (!daftarBand.length) return tidakTahu()
+  return [
+    'Urutan spektrum dari frekuensi terendah ke tertinggi:',
+    ...daftarBand.map(
+      (s) => `• ${s.nama}: ${s.rentangFrekuensi ?? '-'} (${s.rentangPanjang ?? '-'})`,
+    ),
+  ].join('\n')
+}
+
+function jawabMateri(pertanyaan = '', konteks = {}) {
+  const kata = kataKunci(pertanyaan)
+  if (!kata.length) return tidakTahu()
+
+  const sumber = [...(konteks.materi ?? [])]
+  if (konteks.materiAktif && !sumber.some((m) => m.id === konteks.materiAktif.id)) {
+    sumber.unshift(konteks.materiAktif)
+  }
+  if (!sumber.length) return tidakTahu()
+
+  const aktifId = konteks.materiAktif?.id
+  const terbaik = sumber
+    .map((m) => ({
+      materi: m,
+      skor: skorTeks(
+        [m.judul, m.ringkasan, ...(m.paragraf ?? []), ...(m.poin ?? []).map((p) => `${p.judul} ${p.isi}`), ...(m.contoh ?? [])].join(' '),
+        kata,
+      ) + (m.id === aktifId ? 1 : 0),
+    }))
+    .sort((a, b) => b.skor - a.skor)[0]
+
+  if (!terbaik || terbaik.skor === 0) return tidakTahu()
+
+  const m = terbaik.materi
+  const potongan = [
+    ...(m.paragraf ?? []).map((teks) => ({ teks, bobot: 1 })),
+    ...(m.poin ?? []).map((p) => ({ teks: `${p.judul}: ${p.isi}`, bobot: 2 })),
+    ...(m.contoh ?? []).map((c) => ({ teks: `Contoh: ${c}`, bobot: 1 })),
+  ]
+    .map((item) => ({ ...item, skor: skorTeks(item.teks, kata) * item.bobot }))
+    .filter((item) => item.skor > 0)
     .sort((a, b) => b.skor - a.skor)
+    .slice(0, 3)
 
-  const pilihan = urutan.filter((item) => item.skor > 0).slice(0, 3)
-  const isiTerpilih = (pilihan.length ? pilihan : urutan.slice(0, 2)).map((item) => `• ${item.teks}`)
+  if (!potongan.length) return tidakTahu()
 
   const hasil = [
-    `Berdasarkan materi "${judul}" yang kamu baca, ini bagian yang paling relevan dengan pertanyaanmu:`,
+    `Berdasarkan materi "${m.judul || 'ini'}" di database:`,
     '',
-    ...isiTerpilih,
+    ...potongan.map((item) => `• ${item.teks}`),
   ]
-  if (materi.ringkasan) hasil.push('', `Ringkasnya: ${materi.ringkasan}`)
-  hasil.push('', 'Kalau masih ada yang membingungkan, sebutkan bagiannya ya. Saya siap menjelaskan lebih lanjut.')
+  if (m.ringkasan) hasil.push('', `Ringkasnya: ${m.ringkasan}`)
   return hasil.join('\n')
 }
 
-/**
- * Menjawab pertanyaan murid sebagai tutor.
- * @param {string} pertanyaan teks pertanyaan
- * @param {object} konteks opsional: { teks, info, mode, materi }
- */
+function jawabSoal(pertanyaan = '', konteks = {}) {
+  const q = normalisasi(pertanyaan)
+  const tersedia = konteks.soal ?? []
+  let soal = konteks.soalAktif ?? null
+
+  if (!soal && tersedia.length) {
+    const kata = kataKunci(q)
+    soal = tersedia
+      .map((s) => ({ s, skor: skorTeks(s.data?.pertanyaan ?? '', kata) }))
+      .sort((a, b) => b.skor - a.skor)[0]?.s ?? null
+    if (!soal || skorTeks(soal.data?.pertanyaan ?? '', kata) === 0) return tidakTahu()
+  }
+  if (!soal) return tidakTahu()
+
+  const data = soal.data ?? soal
+  const judul = data.pertanyaan ? ` soal "${data.pertanyaan}"` : ''
+  const mintaPembahasan =
+    konteks.sudahDikirim ||
+    /pembahasan|jawaban yang benar|kunci jawaban|kenapa salah|mengapa salah|kenapa jawabannya/.test(q)
+
+  if (mintaPembahasan) {
+    const pembahasan = data.pembahasan ?? data.konsep
+    if (!pembahasan) return tidakTahu()
+    return `Pembahasan${judul}:\n${pembahasan}`
+  }
+
+  const konsep = data.konsep ?? data.pembahasan
+  if (!konsep) return tidakTahu()
+  return [
+    `Petunjuk${judul}:`,
+    '1. Baca pertanyaan dan tandai besaran atau kata kunci yang diberikan.',
+    `2. Konsep kunci dari database: ${konsep}`,
+    '3. Cocokkan konsep itu dengan pilihan jawaban, lalu tulis alasanmu sendiri.',
+    'Kalau ingin pembahasan lengkap, kumpulkan jawabanmu dulu atau tanyakan "pembahasan soal ini".',
+  ].join('\n')
+}
+
+function jawabFeedback(konteks = {}) {
+  const hasil = konteks.hasilEssay
+  if (!hasil || !Number.isFinite(Number(hasil.skor))) return tidakTahu()
+  const benar = Array.isArray(hasil.benar) ? hasil.benar : []
+  const kurang = Array.isArray(hasil.kurang) ? hasil.kurang : []
+  const soal = konteks.soalEssayAktif ?? konteks.soalAktif ?? null
+  const data = soal?.data ?? soal
+
+  const bagian = [`Nilai essay kamu ${hasil.skor}/100 (${hasil.grade ?? grade(Number(hasil.skor))}).`]
+  if (benar.length) bagian.push(`Sudah tepat: ${daftar(benar)}.`)
+  if (kurang.length) bagian.push(`Belum muncul: ${daftar(kurang)}.`)
+  if (data?.konsep) bagian.push(`Konsep kunci: ${data.konsep}`)
+  if (data?.contohJawaban && kurang.length) bagian.push(`Contoh jawaban: ${data.contohJawaban}`)
+
+  if (bagian.length === 1) return tidakTahu()
+  return bagian.join('\n')
+}
+
+export function deteksiIntent(pertanyaan = '', konteks = {}) {
+  const q = normalisasi(pertanyaan)
+  const ctx = typeof konteks === 'string' ? { teks: konteks } : konteks ?? {}
+  if (!q) return 'tidakTahu'
+
+  const { f, p } = tangkapNilai(q)
+  const adaAngka = (f !== null && f > 0) || (p !== null && p > 0)
+  const mintaHitung =
+    /hitung|berapa|berapakah|tentukan|carilah|nilai/.test(q) ||
+    /^(f|frekuensi|lambda|panjang gelombang)\s*=/.test(q)
+  if (adaAngka && mintaHitung) return 'hitung'
+
+  if (ctx.hasilEssay && /nilai|skor|feedback|kenapa|salah|kurang|benar|nilai saya/.test(q)) {
+    return 'feedback'
+  }
+
+  if (ctx.info && /simulasi|slider|hasil ini|gelombang ini|sedang kamu lihat/.test(q)) {
+    return 'simulasi'
+  }
+
+  const disebut = sebutBand(q)
+  if (/bedanya|perbedaan|\bvs\b|versus/.test(q) && disebut.length >= 2) return 'bandingkan'
+  if (/rumus|hubungan|persamaan|c\s*=\s*f/.test(q)) return 'rumus'
+  if (disebut.length >= 1) return 'band'
+
+  if (/spektrum|urutan.*frekuensi|jenis-jenis|wilayah/.test(q)) return 'spektrum'
+
+  if (ctx.soalAktif && /soal|jawab|kerjakan|pembahasan|petunjuk|bantu|nilai|skor/.test(q)) {
+    return 'soal'
+  }
+
+  return 'materi'
+}
+
 export function tanyaTutor(pertanyaan = '', konteks = {}) {
   const q = String(pertanyaan).trim()
-  if (!q) {
-    return 'Silakan ketik pertanyaanmu tentang gelombang elektromagnetik. Saya siap membantu menjelaskan konsep, rumus, atau langkah menyelesaikan soal.'
+  if (!q) return tidakTahu()
+
+  const ctx = typeof konteks === 'string' ? { teks: konteks } : konteks ?? {}
+  const n = normalisasi(q)
+  const intent = deteksiIntent(q, ctx)
+
+  switch (intent) {
+    case 'hitung':
+      return jawabHitung(n, ctx)
+    case 'feedback':
+      return jawabFeedback(ctx)
+    case 'simulasi':
+      return jelajahSimulasi(ctx.info)
+    case 'bandingkan': {
+      const band = cariBand(n, ctx.spektrum ?? [])
+      return jawabBandingkan(band[0], band[1], ctx)
+    }
+    case 'band': {
+      const band = cariBand(n, ctx.spektrum ?? [])[0] ?? null
+      return band ? jawabBand(q, band, ctx) : tidakTahu()
+    }
+    case 'rumus':
+      return jawabMateri('rumus hubungan kecepatan frekuensi panjang gelombang c = f lambda', ctx)
+    case 'spektrum':
+      return jawabSpektrum(ctx)
+    case 'soal':
+      return jawabSoal(q, ctx)
+    case 'materi':
+      return jawabMateri(q, ctx)
+    default:
+      return tidakTahu()
   }
-
-  const ctxTeks = typeof konteks === 'string' ? konteks : konteks?.teks || ''
-  const info = typeof konteks === 'object' ? konteks.info : null
-  const materi = typeof konteks === 'object' ? konteks.materi : null
-  const intent = deteksiIntent(q)
-
-  if (!intent) {
-    if (materi) return jawabDariMateri(q, materi)
-    return (
-      'Pertanyaan menarik! Saya bisa membantu menjelaskan:\n' +
-      '• Pengertian dan pembentukan gelombang elektromagnetik\n' +
-      '• Karakteristik serta rumus c = f × λ\n' +
-      '• Spektrum, manfaat, dan bahayanya\n' +
-      '• Petunjuk mengerjakan soal langkah demi langkah\n\n' +
-      'Coba sebutkan bagian yang paling ingin kamu bahas, ya.'
-    )
-  }
-
-  if (materi && intent !== 'soal') {
-    return jawabDariMateri(q, materi)
-  }
-
-  const pengetahuan = PENGETAHUAN[intent]
-  const bagian = [
-    `${pengetahuan.judul}`,
-    '',
-    ...pengetahuan.langkah.map((l, i) => `${i + 1}. ${l}`),
-    '',
-    `Contoh: ${pengetahuan.contoh}`,
-  ]
-
-  if (intent === 'soal') {
-    bagian.splice(
-      1,
-      0,
-      'Saya tidak akan langsung memberi kunci jawaban karena kamu sedang berlatih. Ikuti petunjuk ini dulu:',
-    )
-  }
-
-  const butuhInfo = intent === 'simulasi' || intent === 'rumus'
-  if (info && butuhInfo) {
-    bagian.push('', 'Dari simulasi yang sedang kamu lihat: ' + jelajahSimulasi(info))
-  }
-
-  if (ctxTeks && intent === 'soal') {
-    bagian.push('', `Konteks percakapan: ${ctxTeks}`)
-  }
-  if (materi && intent === 'soal') {
-    bagian.push('', `Materi terkait: ${materi.ringkasan || materi.judul}`)
-  }
-
-  return bagian.join('\n')
 }
 
 export function saranPertanyaan() {
@@ -314,13 +514,8 @@ export function saranPertanyaan() {
     'Apa itu gelombang elektromagnetik?',
     'Bagaimana gelombang elektromagnetik terbentuk?',
     'Jelaskan rumus c = f × λ!',
+    'Hitung panjang gelombang untuk f = 5 × 10¹⁴ Hz',
     'Apa bedanya sinar-X dan sinar gamma?',
-    'Mengapa ultraviolet berbahaya?',
-    'Bantu saya mengerjakan soal perhitungan',
+    'Apa manfaat gelombang mikro?',
   ]
-}
-
-export function ringkasFeedback(hasil) {
-  if (!hasil) return ''
-  return `Nilai essay: ${hasil.skor}/100 (${hasil.grade}). ${hasil.benar.length} konsep benar, ${hasil.kurang.length} konsep perlu ditambah.`
 }

@@ -1,48 +1,22 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ImageOff, Maximize2, X } from 'lucide-react'
-import { buatObjectURL } from '../lib/gambarDB'
 import { formatUkuran } from '../lib/gambar'
 
-/** Mengubah id gambar di IndexedDB menjadi object URL yang siap dipakai <img>. */
+/** URL Cloudinary dari Supabase yang siap dipakai <img>. */
 export function useSumberGambar(gambar) {
   const [sumber, setSumber] = useState(gambar?.src ?? null)
-  const [status, setStatus] = useState(gambar?.src || gambar?.id ? 'memuat' : 'kosong')
+  const [status, setStatus] = useState(gambar?.src ? 'siap' : 'kosong')
 
   useEffect(() => {
-    let aktif = true
-    let urlDibuat = null
-
-    if (!gambar || (!gambar.src && !gambar.id)) {
+    if (!gambar?.src) {
       setSumber(null)
       setStatus('kosong')
-      return undefined
+      return
     }
-
-    if (gambar.src) {
-      setSumber(gambar.src)
-      setStatus('siap')
-      return undefined
-    }
-
-    setStatus('memuat')
-    buatObjectURL(gambar.id)
-      .then((url) => {
-        if (!aktif) {
-          if (url) URL.revokeObjectURL(url)
-          return
-        }
-        urlDibuat = url
-        setSumber(url)
-        setStatus(url ? 'siap' : 'gagal')
-      })
-      .catch(() => { if (aktif) setStatus('gagal') })
-
-    return () => {
-      aktif = false
-      if (urlDibuat) URL.revokeObjectURL(urlDibuat)
-    }
-  }, [gambar?.id, gambar?.src])
+    setSumber(gambar.src)
+    setStatus('siap')
+  }, [gambar?.src])
 
   return { sumber, status }
 }

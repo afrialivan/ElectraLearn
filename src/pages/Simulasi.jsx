@@ -12,8 +12,8 @@ import {
   Zap,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { SPEKTRUM } from '../data/spektrum'
 import { C, SLIDER_MAX, SLIDER_MIN, formatIlmuh, infoGelombang, sliderKeFrekuensi } from '../lib/physics'
+import { useSpektrum } from '../lib/spektrum'
 import { useProgress } from '../lib/progress'
 import { AiDrawer } from '../components/AiChat'
 import WaveViz from '../components/WaveViz'
@@ -34,10 +34,11 @@ export default function Simulasi() {
   const [aiBuka, setAiBuka] = useState(false)
   const sudahDicatat = useRef(false)
   const { catatSimulasi } = useProgress()
+  const { spektrum: SPEKTRUM, memuat } = useSpektrum()
 
   const info = useMemo(
-    () => infoGelombang(sliderKeFrekuensi(eksponen), SPEKTRUM),
-    [eksponen],
+    () => (SPEKTRUM.length ? infoGelombang(sliderKeFrekuensi(eksponen), SPEKTRUM) : null),
+    [eksponen, SPEKTRUM],
   )
 
   const ubah = (nilai) => {
@@ -50,15 +51,25 @@ export default function Simulasi() {
 
   const isiSlider = ((eksponen - SLIDER_MIN) / (SLIDER_MAX - SLIDER_MIN)) * 100
 
+  const header = (
+    <PageHeader
+      kicker="Laboratorium Virtual"
+      judul="Simulasi Gelombang Elektromagnetik"
+      deskripsi="Geser slider frekuensi dan amati apa yang terjadi. Panjang gelombang, jenis gelombang, bentuk gelombang, manfaat, dan dampaknya akan berubah secara langsung."
+      icon={SlidersHorizontal}
+      aksi={<TombolAi onClick={() => setAiBuka(true)} />}
+    />
+  )
+
+  if (memuat || !info) {
+    return <div>{header}<Card className="p-8 text-center text-sm text-slate-500">
+      {memuat ? 'Memuat spektrum dari database…' : 'Data spektrum belum tersedia di database.'}
+    </Card></div>
+  }
+
   return (
     <div>
-      <PageHeader
-        kicker="Laboratorium Virtual"
-        judul="Simulasi Gelombang Elektromagnetik"
-        deskripsi="Geser slider frekuensi dan amati apa yang terjadi. Panjang gelombang, jenis gelombang, bentuk gelombang, manfaat, dan dampaknya akan berubah secara langsung."
-        icon={SlidersHorizontal}
-        aksi={<TombolAi onClick={() => setAiBuka(true)} />}
-      />
+      {header}
 
       <Card className="mb-6 p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -193,6 +204,7 @@ export default function Simulasi() {
         konteks={{
           teks: `Sedang menggunakan simulasi. Frekuensi ${info.fTeks}, panjang gelombang ${info.lambdaTeks}, jenis ${info.band.nama}.`,
           info,
+          spektrum: SPEKTRUM,
         }}
       />
     </div>

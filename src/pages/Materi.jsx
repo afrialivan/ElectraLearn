@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { useMateri } from '../lib/materiContext'
+import { usePengetahuan } from '../lib/pengetahuan'
 import { useProgress } from '../lib/progress'
 import { AiDrawer } from '../components/AiChat'
 import GambarMateri from '../components/GambarMateri'
@@ -134,27 +135,13 @@ function MateriVisual({ type }) {
       </KotakVisual>
     )
   }
-
-  // definisi & karakteristik
-  return (
-    <KotakVisual keterangan={type === 'definisi' ? 'Medan listrik ⟂ medan magnet ⟂ arah rambat' : 'Gelombang transversal dengan panjang gelombang λ'}>
-      <svg viewBox="0 0 300 150" className="w-full">
-        <line x1="10" y1="75" x2="290" y2="75" stroke="#CBD5E1" strokeDasharray="5 5" />
-        <path d="M 10 75 Q 26 30 42 75 T 74 75 T 106 75 T 138 75 T 170 75 T 202 75 T 234 75 T 266 75 T 298 75" fill="none" stroke="#0A69C4" strokeWidth="3" />
-        <path d="M 10 75 Q 26 105 42 75 T 74 75 T 106 75 T 138 75 T 170 75 T 202 75 T 234 75 T 266 75 T 298 75" fill="none" stroke="#22D3EE" strokeWidth="3" strokeDasharray="6 4" />
-        <text x="14" y="24" fontSize="11" fontWeight="800" fill="#0A69C4">E</text>
-        <text x="14" y="122" fontSize="11" fontWeight="800" fill="#22D3EE">B</text>
-        <line x1="42" y1="140" x2="106" y2="140" stroke="#0B1F3A" strokeWidth="1.5" />
-        <text x="74" y="135" textAnchor="middle" fontSize="13" fontWeight="800" fill="#0B1F3A">λ</text>
-      </svg>
-    </KotakVisual>
-  )
 }
 
 export default function Materi() {
   const [params] = useSearchParams()
   const bukaId = params.get('buka')
   const { daftarMateri, totalMateri } = useMateri()
+  const pengetahuan = usePengetahuan()
   const [aktif, setAktif] = useState(() => {
     const indeks = daftarMateri.findIndex((m) => m.id === bukaId)
     return indeks >= 0 ? indeks : 0
@@ -162,27 +149,48 @@ export default function Materi() {
   const [aiBuka, setAiBuka] = useState(false)
   const { tandaiMateri, materiDibaca } = useProgress()
   const materi = daftarMateri[aktif] ?? daftarMateri[0]
-  const IconMateri = ICON[materi.ikon] ?? BookOpen
+  const IconMateri = ICON[materi?.ikon] ?? BookOpen
 
   useEffect(() => {
+    if (!materi?.id) return
     tandaiMateri(materi.id, materi.judul)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [materi.id])
+  }, [materi?.id])
+
+  const header = (
+    <PageHeader
+      kicker="Materi Bertahap"
+      judul="Gelombang Elektromagnetik"
+      deskripsi={totalMateri
+        ? `Pelajari ${totalMateri} submateri satu per satu. Buka bagian yang belum kamu pahami, lalu tanya AI kapan saja jika ada konsep yang membingungkan.`
+        : 'Belum ada materi. Admin dapat menambahkannya lewat dashboard.'}
+      icon={BookOpen}
+      aksi={
+        <>
+          {/* <Tombol to="/kelola-materi" variant="sekunder" icon={PenLine}>Kelola Materi</Tombol> */}
+          <Tombol onClick={() => setAiBuka(true)} variant="gelap" icon={Bot}>Tanya AI</Tombol>
+        </>
+      }
+    />
+  )
+
+  if (!materi) {
+    return (
+      <div>
+        {header}
+        <Card className="p-8 text-center">
+          <BookOpen size={28} className="mx-auto text-slate-300" />
+          <p className="mt-3 text-sm font-bold text-navy-800">Belum ada materi</p>
+          <p className="mt-1 text-xs text-slate-500">Materi akan muncul setelah admin menambahkannya.</p>
+        </Card>
+        <AiDrawer buka={aiBuka} tutup={() => setAiBuka(false)} judul="Tutor AI" />
+      </div>
+    )
+  }
 
   return (
     <div>
-      <PageHeader
-        kicker="Materi Bertahap"
-        judul="Gelombang Elektromagnetik"
-        deskripsi={`Pelajari ${totalMateri} submateri satu per satu. Buka bagian yang belum kamu pahami, lalu tanya AI kapan saja jika ada konsep yang membingungkan.`}
-        icon={BookOpen}
-        aksi={
-          <>
-            <Tombol to="/kelola-materi" variant="sekunder" icon={PenLine}>Kelola Materi</Tombol>
-            <Tombol onClick={() => setAiBuka(true)} variant="gelap" icon={Bot}>Tanya AI</Tombol>
-          </>
-        }
-      />
+      {header}
 
       <div className="grid gap-6 lg:grid-cols-[270px_1fr]">
         <div className="lg:sticky lg:top-24 lg:self-start">
@@ -230,8 +238,6 @@ export default function Materi() {
                 <h2 className="mt-0.5 text-lg font-extrabold text-navy-900 sm:text-xl">{materi.judul}</h2>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                {materi.kustom && <Badge tone="ungu"><PenLine size={12} /> Materi tambahan</Badge>}
-                {materi.diubah && <Badge tone="kuning"><PenLine size={12} /> Diedit</Badge>}
                 <Badge tone="cyan"><Check size={12} /> Sudah dibaca</Badge>
               </div>
             </div>
@@ -317,14 +323,9 @@ export default function Materi() {
         buka={aiBuka}
         tutup={() => setAiBuka(false)}
         konteks={{
+          ...pengetahuan,
           teks: `Sedang mempelajari materi: ${materi.judul}.`,
-          materi: {
-            judul: materi.judul,
-            ringkasan: materi.ringkasan,
-            paragraf: materi.paragraf ?? [],
-            poin: materi.poin ?? [],
-            contoh: materi.contoh ?? [],
-          },
+          materiAktif: materi,
         }}
       />
     </div>

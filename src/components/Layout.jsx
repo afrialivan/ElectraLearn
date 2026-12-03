@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { useAuth } from '../lib/authContext'
 import {
   Atom,
   BookOpen,
@@ -8,11 +9,11 @@ import {
   ClipboardList,
   House,
   LayoutDashboard,
+  LogOut,
   Menu,
-  PenLine,
   Radio,
+  Shield,
   SlidersHorizontal,
-  Sparkles,
   X,
   Zap,
 } from 'lucide-react'
@@ -21,11 +22,9 @@ const MENU = [
   { to: '/', label: 'Beranda', icon: House, akhir: true },
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/materi', label: 'Materi', icon: BookOpen },
-  { to: '/kelola-materi', label: 'Kelola Materi', icon: PenLine },
   { to: '/spektrum', label: 'Spektrum', icon: Radio },
   { to: '/simulasi', label: 'Simulasi', icon: SlidersHorizontal },
   { to: '/latihan', label: 'Latihan Soal', icon: ClipboardList },
-  { to: '/feedback', label: 'AI Feedback', icon: Sparkles },
   { to: '/tanya-ai', label: 'Tanya AI', icon: Bot },
   { to: '/progress', label: 'Progress Belajar', icon: ChartNoAxesCombined },
 ]
@@ -33,9 +32,16 @@ const MENU = [
 export default function Layout() {
   const [buka, setBuka] = useState(false)
   const lokasi = useLocation()
+  const { profil, signOut } = useAuth()
+  const menu = [
+    ...MENU,
+    ...(profil?.role === 'admin'
+      ? [{ to: '/admin', label: 'Admin', desc: 'Kelola sistem', icon: Shield }]
+      : []),
+  ]
 
   const judulSekarang =
-    MENU.find((m) => (m.akhir ? lokasi.pathname === '/' : lokasi.pathname.startsWith(m.to)))
+    menu.find((m) => (m.akhir ? lokasi.pathname === '/' : lokasi.pathname.startsWith(m.to)))
       ?.label ?? 'ElectraLearn'
 
   const isiSidebar = (
@@ -62,7 +68,7 @@ export default function Layout() {
         <p className="px-3 pb-2 pt-2 text-[10px] font-extrabold uppercase tracking-[0.18em] text-brand-300/70">
           Menu Pembelajaran
         </p>
-        {MENU.map(({ to, label, icon: Icon, akhir }) => (
+        {menu.map(({ to, label, icon: Icon, akhir }) => (
           <NavLink
             key={to}
             to={to}
@@ -92,10 +98,13 @@ export default function Layout() {
           <span className="grid h-9 w-9 place-items-center rounded-lg bg-cyan-400/15 text-cyan-200">
             <Atom size={18} />
           </span>
-          <div className="min-w-0">
-            <p className="truncate text-xs font-bold text-white">Gelombang EM</p>
-            <p className="truncate text-[10px] text-brand-200">Belajar jadi lebih mudah</p>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs font-bold text-white">{profil?.nama || profil?.username || 'Siswa'}</p>
+            <p className="truncate text-[10px] text-brand-200">{profil?.role === 'admin' ? 'Administrator' : profil?.kelas || 'Siswa'}</p>
           </div>
+          <button onClick={signOut} className="rounded-lg p-2 text-cyan-200 hover:bg-white/10" aria-label="Keluar">
+            <LogOut size={16} />
+          </button>
         </div>
       </div>
     </div>
@@ -145,6 +154,13 @@ export default function Layout() {
             <Bot size={16} />
             <span className="hidden sm:inline">Tanya AI</span>
           </Link>
+          <button
+            onClick={signOut}
+            className="grid h-10 w-10 place-items-center rounded-xl bg-slate-100 text-slate-600 lg:hidden"
+            aria-label="Keluar"
+          >
+            <LogOut size={16} />
+          </button>
         </header>
 
         <main className="mx-auto max-w-7xl px-4 py-7 sm:px-7 sm:py-9">{<Outlet />}</main>

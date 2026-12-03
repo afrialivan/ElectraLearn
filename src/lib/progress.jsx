@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { useAuth } from './authContext'
 import { useMateri } from './materiContext'
+import { supabase } from './supabase'
 
-const KUNCI = 'electralearn-progress-v1'
 const AWAL = {
   materiDibaca: [],
   simulasiDipakai: 0,
@@ -12,27 +13,74 @@ const AWAL = {
 
 const ProgressContext = createContext(null)
 
-function muat() {
-  try {
-    const mentah = localStorage.getItem(KUNCI)
-    if (!mentah) return AWAL
-    return { ...AWAL, ...JSON.parse(mentah) }
-  } catch {
-    return AWAL
+function dariBaris(baris) {
+  return {
+    materiDibaca: baris.materi_dibaca ?? [],
+    simulasiDipakai: baris.simulasi_dipakai ?? 0,
+    soalDikerjakan: baris.soal_dikerjakan ?? 0,
+    skor: baris.skor ?? [],
+    aktivitas: baris.aktivitas ?? [],
   }
 }
 
+async function simpanKeSupabase(data, userId) {
+  if (!supabase || !userId) return
+  const { error } = await supabase.from('progress').upsert(
+    {
+      user_id: userId,
+      materi_dibaca: data.materiDibaca ?? [],
+      simulasi_dipakai: data.simulasiDipakai ?? 0,
+      soal_dikerjakan: data.soalDikerjakan ?? 0,
+      skor: data.skor ?? [],
+      aktivitas: data.aktivitas ?? [],
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'user_id' },
+  )
+  if (error) throw error
+}
+
 export function ProgressProvider({ children }) {
-  const [data, setData] = useState(muat)
+  const [data, setData] = useState(() => ({ ...AWAL }))
+  const [siap, setSiap] = useState(!supabase)
+  const { session } = useAuth()
+  const userId = session?.user?.id
   const { daftarMateri } = useMateri()
 
   useEffect(() => {
-    try {
-      localStorage.setItem(KUNCI, JSON.stringify(data))
-    } catch {
-      // Penyimpanan bisa diblokir; aplikasi tetap berjalan normal.
+    if (!supabase) return
+    if (!userId) {
+      setSiap(false)
+      return
     }
-  }, [data])
+    let aktif = true
+    setSiap(false)
+    supabase
+      .from('progress')
+      .select('materi_dibaca,simulasi_dipakai,soal_dikerjakan,skor,aktivitas')
+      .eq('user_id', userId)
+      .maybeSingle()
+      .then(({ data: baris, error }) => {
+        if (error) {
+          console.warn('Gagal memuat progres dari Supabase:', error)
+        } else if (baris && aktif) {
+          setData(dariBaris(baris))
+        }
+        if (aktif) setSiap(true)
+      })
+      .catch((err) => {
+        console.warn('Gagal memuat progres dari Supabase:', err)
+        if (aktif) setSiap(true)
+      })
+    return () => { aktif = false }
+  }, [userId])
+
+  useEffect(() => {
+    if (!siap || !userId) return
+    void simpanKeSupabase(data, userId).catch((err) => {
+      console.warn('Gagal menyinkronkan progres ke Supabase:', err)
+    })
+  }, [data, siap, userId])
 
   const catat = useCallback((jenis, detail) => {
     setData((prev) => ({
@@ -65,7 +113,7 @@ export function ProgressProvider({ children }) {
 
   const catatSoal = useCallback((jumlah) => {
     setData((prev) => ({ ...prev, soalDikerjakan: prev.soalDikerjakan + jumlah }))
-    catat('latihan', `Mengerjakan ${jumlah} soal objektif`)
+    catat('latihan', `Mengerjakan ${jumlah} soal`)
   }, [catat])
 
   const simpanSkor = useCallback(
@@ -83,7 +131,7 @@ export function ProgressProvider({ children }) {
     setData(AWAL)
   }, [])
 
-  // Materi kustom yang sudah dihapus tidak boleh ikut dihitung.
+  // Materi yang sudah dihapus tidak boleh ikut dihitung.
   const materiDibacaValid = useMemo(
     () => data.materiDibaca.filter((id) => daftarMateri.some((m) => m.id === id)),
     [data.materiDibaca, daftarMateri],

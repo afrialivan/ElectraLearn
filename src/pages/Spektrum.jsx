@@ -1,22 +1,34 @@
 import { useState } from 'react'
 import { ArrowRight, Info, Radio, ShieldAlert, Sun, Waves } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { SPEKTRUM } from '../data/spektrum'
+import { useSpektrum } from '../lib/spektrum'
 import { Badge, Card, PageHeader } from '../components/ui'
 
 export default function Spektrum() {
-  const [pilih, setPilih] = useState(3)
-  const aktif = SPEKTRUM[pilih]
+  const { spektrum: SPEKTRUM, memuat } = useSpektrum()
+  const [pilih, setPilih] = useState(0)
+  const aktif = SPEKTRUM[Math.min(pilih, SPEKTRUM.length - 1)]
+
+  const header = (
+    <PageHeader
+      kicker="Visualisasi Interaktif"
+      judul="Spektrum Elektromagnetik"
+      deskripsi="Klik salah satu wilayah spektrum untuk melihat frekuensi, panjang gelombang, sumber, manfaat, dan potensi dampaknya. Urutan disusun dari frekuensi terendah ke tertinggi."
+      icon={Waves}
+      aksi={<Link to="/simulasi" className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-brand-700">Coba di Simulasi <ArrowRight size={16} /></Link>}
+    />
+  )
+
+  if (memuat) {
+    return <div>{header}<Card className="p-8 text-center text-sm text-slate-500">Memuat spektrum dari database…</Card></div>
+  }
+  if (!aktif) {
+    return <div>{header}<Card className="p-8 text-center text-sm text-slate-500">Data spektrum belum tersedia di database.</Card></div>
+  }
 
   return (
     <div>
-      <PageHeader
-        kicker="Visualisasi Interaktif"
-        judul="Spektrum Elektromagnetik"
-        deskripsi="Klik salah satu wilayah spektrum untuk melihat frekuensi, panjang gelombang, sumber, manfaat, dan potensi dampaknya. Urutan disusun dari frekuensi terendah ke tertinggi."
-        icon={Waves}
-        aksi={<Link to="/simulasi" className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-brand-700">Coba di Simulasi <ArrowRight size={16} /></Link>}
-      />
+      {header}
 
       <Card className="overflow-hidden p-5 sm:p-7">
         <div className="mb-3 flex items-center justify-between">

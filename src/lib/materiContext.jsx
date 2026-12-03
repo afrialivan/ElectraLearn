@@ -1,201 +1,150 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { MATERI } from '../data/materi'
-import { ukuranTeks } from './gambar'
-import { daftarIdGambar, hapusGambar } from './gambarDB'
-
-const KUNCI_KUSTOM = 'electralearn-materi-custom-v1'
-const KUNCI_OVERRIDE = 'electralearn-materi-override-v1'
-/** Batas aman untuk teks metadata di localStorage (±5 MB quota browser). */
-const BATAS = 3.5 * 1024 * 1024
+import { useAuth } from './authContext'
+import { migrasiDataLokal } from './migrasiLokal'
+import { supabase } from './supabase'
 
 const MateriContext = createContext(null)
 
-function muatDaftar(kunci) {
-  try {
-    const mentah = localStorage.getItem(kunci)
-    if (!mentah) return []
-    const hasil = JSON.parse(mentah)
-    return Array.isArray(hasil) ? hasil.filter((m) => m && m.id && m.judul) : []
-  } catch {
-    return []
+const bersihkan = (daftar) =>
+  daftar
+    .filter((m) => m && m.id && m.judul)
+    .map((m, urutan) => ({ ...m, urutan }))
+
+function barisMateri(materi) {
+  return {
+    id: materi.id,
+    judul: materi.judul,
+    ringkasan: materi.ringkasan ?? '',
+    paragraf: Array.isArray(materi.paragraf) ? materi.paragraf : [],
+    poin: Array.isArray(materi.poin) ? materi.poin : [],
+    contoh: Array.isArray(materi.contoh) ? materi.contoh : [],
+    gambar: Array.isArray(materi.gambar) ? materi.gambar : [],
+    is_custom: false,
+    urutan: materi.urutan ?? 0,
+    ikon: materi.ikon ?? 'sparkles',
+    visual: materi.visual ?? 'definisi',
+    updated_at: new Date().toISOString(),
   }
 }
 
-function muatOverride() {
-  try {
-    const mentah = localStorage.getItem(KUNCI_OVERRIDE)
-    if (!mentah) return {}
-    const hasil = JSON.parse(mentah)
-    return hasil && typeof hasil === 'object' && !Array.isArray(hasil) ? hasil : {}
-  } catch {
-    return {}
+async function muatDariSupabase() {
+  if (!supabase) return null
+  const { data, error } = await supabase
+    .from('materi')
+    .select('id,judul,ringkasan,paragraf,poin,contoh,gambar,urutan,ikon,visual')
+    .order('urutan', { ascending: true })
+  if (error) throw error
+  if (!data?.length) return null
+
+  return bersihkan(
+    data.map((b) => ({
+      id: b.id,
+      judul: b.judul,
+      ringkasan: b.ringkasan ?? '',
+      paragraf: b.paragraf ?? [],
+      poin: b.poin ?? [],
+      contoh: b.contoh ?? [],
+      gambar: b.gambar ?? [],
+      ikon: b.ikon ?? 'sparkles',
+      visual: b.visual ?? 'definisi',
+    })),
+  )
+}
+
+async function simpanKeSupabase(daftar) {
+  if (!supabase) return
+  const baris = daftar.map(barisMateri)
+  const ids = new Set(baris.map((m) => m.id))
+  const { data: lama, error: gagalBaca } = await supabase.from('materi').select('id')
+  if (gagalBaca) throw gagalBaca
+
+  if (baris.length) {
+    const { error } = await supabase.from('materi').upsert(baris, { onConflict: 'id' })
+    if (error) throw error
   }
-}
-
-function kumpulkanIdGambar(kustom, override) {
-  const dipakai = new Set()
-  const tambah = (gambar = []) => gambar.forEach((g) => { if (g?.id) dipakai.add(g.id) })
-  kustom.forEach((m) => tambah(m.gambar))
-  Object.values(override).forEach((m) => tambah(m.gambar))
-  return dipakai
-}
-
-/** Menghapus blob yang sudah tidak direferensikan materi mana pun. */
-async function bersihkanGambar(kustom, override) {
-  try {
-    const dipakai = kumpulkanIdGambar(kustom, override)
-    const semua = await daftarIdGambar()
-    await Promise.all(
-      semua
-        .filter((id) => !dipakai.has(id))
-        .map((id) => hapusGambar(id).catch(() => {})),
-    )
-  } catch {
-    // IndexedDB bisa tidak tersedia; aplikasi tetap berjalan dengan gambar lama (data URL).
+  const hapus = (lama ?? []).map((m) => m.id).filter((id) => !ids.has(id))
+  if (hapus.length) {
+    const { error } = await supabase.from('materi').delete().in('id', hapus)
+    if (error) throw error
   }
 }
 
 export function MateriProvider({ children }) {
-  const [kustom, setKustom] = useState(() => muatDaftar(KUNCI_KUSTOM))
-  const [override, setOverride] = useState(muatOverride)
+  const { session, profil, memuat: authMuat } = useAuth()
+  const userId = session?.user?.id
+  const admin = profil?.role === 'admin' && profil?.aktif
+  const [daftarMateri, setDaftarMateri] = useState([])
 
-  // Bersihkan sisa upload yang belum tersimpan (misalnya karena halaman di-refresh).
   useEffect(() => {
-    void bersihkanGambar(kustom, override)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+    if (!supabase || authMuat || !userId) return
+    let aktif = true
 
-  const simpan = useCallback((kustomBaru, overrideBaru) => {
-    const json = JSON.stringify({ kustom: kustomBaru, override: overrideBaru })
-    if (ukuranTeks(json) > BATAS) {
-      return {
-        ok: false,
-        pesan:
-          'Metadata materi hampir penuh. Kurangi jumlah gambar atau hapus materi lama sebelum menyimpan.',
-      }
+    const jalankan = async () => {
+      if (admin) await migrasiDataLokal(userId)
+      const dariDb = await muatDariSupabase()
+      if (aktif) setDaftarMateri(dariDb ?? [])
     }
+
+    void jalankan().catch((err) => {
+      console.warn('Gagal memuat materi dari Supabase:', err)
+    })
+    return () => { aktif = false }
+  }, [userId, admin, authMuat])
+
+  const simpan = useCallback(async (daftarBaru) => {
+    const daftar = bersihkan(daftarBaru)
     try {
-      localStorage.setItem(KUNCI_KUSTOM, JSON.stringify(kustomBaru))
-      localStorage.setItem(KUNCI_OVERRIDE, JSON.stringify(overrideBaru))
-      setKustom(kustomBaru)
-      setOverride(overrideBaru)
-      void bersihkanGambar(kustomBaru, overrideBaru)
+      await simpanKeSupabase(daftar)
+      setDaftarMateri(daftar)
       return { ok: true }
-    } catch {
-      return {
-        ok: false,
-        pesan:
-          'Gagal menyimpan materi. Kemungkinan kuota browser penuh; coba kurangi jumlah gambar.',
-      }
+    } catch (err) {
+      console.warn('Gagal menyimpan materi ke Supabase:', err)
+      return { ok: false, pesan: 'Gagal menyimpan materi ke Supabase. Coba lagi.' }
     }
   }, [])
 
   const tambahMateri = useCallback(
-    (data) => {
+    async (data) => {
       const id = `kustom-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
-      const hasil = simpan([...kustom, { ...data, id, kustom: true }], override)
+      const hasil = await simpan([...daftarMateri, { ...data, id }])
       return { ...hasil, id }
     },
-    [kustom, override, simpan],
+    [daftarMateri, simpan],
   )
 
-  /** Memperbarui materi kustom, atau menyimpan versi edit materi bawaan sebagai override. */
   const ubahMateri = useCallback(
-    (id, data) => {
-      if (kustom.some((m) => m.id === id)) {
-        return simpan(
-          kustom.map((m) => (m.id === id ? { ...m, ...data, id, kustom: true } : m)),
-          override,
-        )
-      }
-
-      if (!MATERI.some((m) => m.id === id)) {
-        return { ok: false, pesan: 'Materi tidak ditemukan.' }
-      }
-
-      const { judul, ringkasan, paragraf, poin, contoh, gambar } = data
-      return simpan(kustom, {
-        ...override,
-        [id]: { judul, ringkasan, paragraf, poin, contoh, gambar },
-      })
-    },
-    [kustom, override, simpan],
+    async (id, data) =>
+      simpan(daftarMateri.map((m) => (m.id === id ? { ...m, ...data, id } : m))),
+    [daftarMateri, simpan],
   )
 
   const hapusMateri = useCallback(
-    (id) => {
-      const overrideBaru = { ...override }
-      delete overrideBaru[id]
-      return simpan(kustom.filter((m) => m.id !== id), overrideBaru)
+    async (id) => simpan(daftarMateri.filter((m) => m.id !== id)),
+    [daftarMateri, simpan],
+  )
+
+  const pindahMateri = useCallback(
+    async (id, arah) => {
+      const i = daftarMateri.findIndex((m) => m.id === id)
+      const j = i + arah
+      if (i < 0 || j < 0 || j >= daftarMateri.length) return { ok: true }
+      const baru = [...daftarMateri]
+      ;[baru[i], baru[j]] = [baru[j], baru[i]]
+      return simpan(baru)
     },
-    [kustom, override, simpan],
+    [daftarMateri, simpan],
   )
-
-  /** Menghapus override sehingga materi bawaan kembali ke isi semula. */
-  const kembalikanMateri = useCallback(
-    (id) => {
-      if (!override[id]) return { ok: true }
-      const overrideBaru = { ...override }
-      delete overrideBaru[id]
-      return simpan(kustom, overrideBaru)
-    },
-    [kustom, override, simpan],
-  )
-
-  const bersihkanGambarSekarang = useCallback(
-    () => bersihkanGambar(kustom, override),
-    [kustom, override],
-  )
-
-  const materiBawaan = useMemo(
-    () =>
-      MATERI.map((m) =>
-        override[m.id]
-          ? { ...m, ...override[m.id], diubah: true, kustom: false }
-          : { ...m, diubah: false, kustom: false },
-      ),
-    [override],
-  )
-
-  const daftarMateri = useMemo(() => [...materiBawaan, ...kustom], [materiBawaan, kustom])
-  const penggunaan = useMemo(() => ukuranTeks(JSON.stringify({ kustom, override })), [kustom, override])
-  const ukuranGambar = useMemo(() => {
-    let total = 0
-    const tambah = (gambar = []) => gambar.forEach((g) => { total += g?.ukuran ?? 0 })
-    kustom.forEach((m) => tambah(m.gambar))
-    Object.values(override).forEach((m) => tambah(m.gambar))
-    return total
-  }, [kustom, override])
 
   const nilai = useMemo(
     () => ({
-      materiKustom: kustom,
-      materiBawaan,
-      materiOverride: override,
       daftarMateri,
       totalMateri: daftarMateri.length,
-      penggunaan,
-      ukuranGambar,
-      batasPenyimpanan: BATAS,
       tambahMateri,
       ubahMateri,
       hapusMateri,
-      kembalikanMateri,
-      bersihkanGambarSekarang,
+      pindahMateri,
     }),
-    [
-      kustom,
-      materiBawaan,
-      override,
-      daftarMateri,
-      penggunaan,
-      ukuranGambar,
-      tambahMateri,
-      ubahMateri,
-      hapusMateri,
-      kembalikanMateri,
-      bersihkanGambarSekarang,
-    ],
+    [daftarMateri, tambahMateri, ubahMateri, hapusMateri, pindahMateri],
   )
 
   return <MateriContext.Provider value={nilai}>{children}</MateriContext.Provider>

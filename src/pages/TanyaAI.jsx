@@ -1,5 +1,6 @@
 import { Bot, Lightbulb, MessageCircle, ShieldCheck, Sparkles } from 'lucide-react'
 import { AiChat } from '../components/AiChat'
+import { usePengetahuan } from '../lib/pengetahuan'
 import { Card, PageHeader } from '../components/ui'
 
 const PANDUAN = [
@@ -9,12 +10,14 @@ const PANDUAN = [
 ]
 
 export default function TanyaAI() {
+  const pengetahuan = usePengetahuan()
+
   return (
     <div>
       <PageHeader
         kicker="Tutor Pendamping"
         judul="Tanya ElectraLearn AI"
-        deskripsi="Punya pertanyaan tentang gelombang elektromagnetik? Tanya saja. AI akan menjelaskan pelan-pelan, memberi contoh, dan membantu kamu menemukan sendiri jawabannya."
+        deskripsi="Punya pertanyaan tentang gelombang elektromagnetik? Tanya saja. AI menjawab dari materi, soal, dan spektrum di database, dan bisa menambah penjelasan fisika yang relevan di luar database. Pertanyaan di luar topik akan ditolak dengan sopan."
         icon={Bot}
       />
 
@@ -31,7 +34,7 @@ export default function TanyaAI() {
               </p>
             </div>
           </div>
-          <AiChat className="min-h-0 flex-1" />
+          <AiChat className="min-h-0 flex-1" konteks={pengetahuan} />
         </Card>
 
         <div className="space-y-4">

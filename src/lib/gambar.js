@@ -1,4 +1,4 @@
-/** Utilitas metadata & validasi gambar. File asli disimpan di IndexedDB (lihat gambarDB.js). */
+/** Utilitas metadata & validasi gambar. Upload Cloudinary ada di cloudinary.js; gambarDB.js dipakai untuk data lama. */
 
 /** Perkiraan ukuran string dalam byte UTF-8. */
 export function ukuranTeks(teks) {

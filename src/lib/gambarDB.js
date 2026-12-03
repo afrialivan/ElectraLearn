@@ -1,7 +1,4 @@
-/**
- * Penyimpanan gambar asli memakai IndexedDB.
- * File tidak dikompresi, tidak diubah formatnya, dan resolusinya tetap utuh.
- */
+/** Pembaca sementara untuk gambar lama di IndexedDB saat migrasi ke Cloudinary. */
 
 const NAMA_DB = 'electralearn-db'
 const VERSI_DB = 1
@@ -64,25 +61,6 @@ async function denganToko(mode, jalankan) {
   })
 }
 
-function idBaru() {
-  return `gbr-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-}
-
-/** Menyimpan File asli dan mengembalikan metadata ringan untuk disimpan di localStorage. */
-export async function simpanGambar(file) {
-  const id = idBaru()
-  const rekaman = {
-    id,
-    blob: file,
-    nama: file.name || 'gambar',
-    tipe: file.type || 'application/octet-stream',
-    ukuran: file.size,
-    dibuat: Date.now(),
-  }
-  await denganToko('readwrite', (toko) => toko.put(rekaman))
-  return { id, nama: rekaman.nama, tipe: rekaman.tipe, ukuran: rekaman.ukuran }
-}
-
 export async function ambilGambar(id) {
   if (!id) return null
   return (await denganToko('readonly', (toko) => toko.get(id))) ?? null
@@ -95,13 +73,6 @@ export async function hapusGambar(id) {
 
 export async function daftarIdGambar() {
   return (await denganToko('readonly', (toko) => toko.getAllKeys())) ?? []
-}
-
-/** Membuat object URL sementara untuk ditampilkan di <img>. Pemanggil wajib me-revoke. */
-export async function buatObjectURL(id) {
-  const rekaman = await ambilGambar(id)
-  if (!rekaman?.blob) return null
-  return URL.createObjectURL(rekaman.blob)
 }
 
 /** Informasi kuota browser bila tersedia (API modern; bisa null). */

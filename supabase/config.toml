@@ -1,0 +1,7 @@
+project_id = "rzhenozxjewfetpzoksy"
+
+[functions.admin-users]
+verify_jwt = true
+
+[functions.chat-ai]
+verify_jwt = true
