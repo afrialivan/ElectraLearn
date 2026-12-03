@@ -8,12 +8,13 @@ import {
   ChartNoAxesCombined,
   ClipboardList,
   House,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
   Radio,
-  Shield,
   SlidersHorizontal,
+  Users,
   X,
   Zap,
 } from 'lucide-react'
@@ -30,7 +31,10 @@ const MENU_SISWA = [
 ]
 
 const MENU_ADMIN = [
-  { to: '/admin', label: 'Dashboard Admin', icon: Shield, akhir: true },
+  { to: '/admin', label: 'Siswa', icon: Users, tab: 'siswa' },
+  { to: '/admin?tab=materi', label: 'Materi', icon: BookOpen, tab: 'materi' },
+  { to: '/admin?tab=soal', label: 'Soal', icon: ClipboardList, tab: 'soal' },
+  { to: '/admin?tab=pengaturan', label: 'Pengaturan', icon: KeyRound, tab: 'pengaturan' },
 ]
 
 export default function Layout() {
@@ -41,9 +45,11 @@ export default function Layout() {
   const menu = admin ? MENU_ADMIN : MENU_SISWA
   const beranda = admin ? '/admin' : '/'
 
-  const judulSekarang =
-    menu.find((m) => (m.akhir ? lokasi.pathname === '/' : lokasi.pathname.startsWith(m.to)))
-      ?.label ?? 'ElectraLearn'
+  const tabAktif = new URLSearchParams(lokasi.search).get('tab') || 'siswa'
+  const judulSekarang = admin
+    ? (MENU_ADMIN.find((m) => m.tab === tabAktif)?.label ?? 'Dashboard Admin')
+    : (menu.find((m) => (m.akhir ? lokasi.pathname === '/' : lokasi.pathname.startsWith(m.to)))
+        ?.label ?? 'ElectraLearn')
 
   const isiSidebar = (
     <div className="flex h-full flex-col">
@@ -69,29 +75,36 @@ export default function Layout() {
         <p className="px-3 pb-2 pt-2 text-[10px] font-extrabold uppercase tracking-[0.18em] text-brand-300/70">
           {admin ? 'Menu Admin' : 'Menu Pembelajaran'}
         </p>
-        {menu.map(({ to, label, icon: Icon, akhir }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={akhir}
-            onClick={() => setBuka(false)}
-            className={({ isActive }) =>
-              `group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all ${
-                isActive
-                  ? 'bg-brand-600 text-white shadow-lg shadow-brand-950/30'
-                  : 'text-brand-100/80 hover:bg-white/10 hover:text-white'
-              }`
-            }
-          >
-            {({ isActive }) => (
-              <>
-                <Icon size={18} className={isActive ? 'text-cyan-200' : 'text-brand-300'} />
-                <span className="flex-1">{label}</span>
-                {isActive && <span className="h-1.5 w-1.5 rounded-full bg-cyan-300" />}
-              </>
-            )}
-          </NavLink>
-        ))}
+        {menu.map(({ to, label, icon: Icon, akhir, tab }) => {
+          const menuAktif = admin ? tab === tabAktif : null
+          return (
+            <NavLink
+              key={to}
+              to={to}
+              end={akhir}
+              onClick={() => setBuka(false)}
+              className={({ isActive }) => {
+                const nyala = admin ? menuAktif : isActive
+                return `group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all ${
+                  nyala
+                    ? 'bg-brand-600 text-white shadow-lg shadow-brand-950/30'
+                    : 'text-brand-100/80 hover:bg-white/10 hover:text-white'
+                }`
+              }}
+            >
+              {({ isActive }) => {
+                const nyala = admin ? menuAktif : isActive
+                return (
+                  <>
+                    <Icon size={18} className={nyala ? 'text-cyan-200' : 'text-brand-300'} />
+                    <span className="flex-1">{label}</span>
+                    {nyala && <span className="h-1.5 w-1.5 rounded-full bg-cyan-300" />}
+                  </>
+                )
+              }}
+            </NavLink>
+          )
+        })}
       </nav>
 
       <div className="border-t border-white/10 px-5 py-4">

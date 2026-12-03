@@ -19,7 +19,7 @@ const TAB = [
 const formKosong = { nis: '', nama: '', kelas: '' }
 
 export default function AdminDashboard() {
-  const [params, setParams] = useSearchParams()
+  const [params] = useSearchParams()
   const tab = TAB.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'siswa'
   const { profil, changePassword } = useAuth()
   const [siswa, setSiswa] = useState([])
@@ -41,8 +41,6 @@ export default function AdminDashboard() {
   }, [])
 
   useEffect(() => { void muatSiswa() }, [muatSiswa])
-
-  const pilihTab = (id) => setParams(id === 'siswa' ? {} : { tab: id })
 
   const tambah = async (event) => {
     event.preventDefault()
@@ -132,18 +130,6 @@ export default function AdminDashboard() {
         deskripsi={`Masuk sebagai ${profil?.nama || profil?.username || 'admin'}. Kelola akun siswa, materi, soal, dan password admin di sini.`}
         icon={Users}
       />
-
-      <div className="mb-5 flex flex-wrap gap-2">
-        {TAB.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => pilihTab(t.id)}
-            className={`rounded-xl px-4 py-2 text-xs font-bold ${tab === t.id ? 'bg-brand-600 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200'}`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
 
       {notif && (
         <div className={`mb-5 rounded-xl px-4 py-3 text-xs font-semibold ${notif.jenis === 'sukses' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
