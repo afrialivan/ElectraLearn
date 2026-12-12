@@ -396,7 +396,7 @@ export default function LatihanSoal() {
             <Card key={s.id} className="flex flex-col p-5">
               <div className="flex items-center gap-2">
                 <Badge tone="ungu" className="bg-violet-50">Essay {i + 1}</Badge>
-                <Badge tone="abu">{s.topik}</Badge>
+                {s.topik && <Badge tone="abu">{s.topik}</Badge>}
               </div>
               <p
                 className="mt-3 select-none text-sm font-semibold leading-relaxed text-navy-800"
@@ -438,7 +438,7 @@ export default function LatihanSoal() {
                     <p className="mt-3 text-xs leading-relaxed text-slate-600 whitespace-pre-line">{hasilEssay[s.id].penjelasan}</p>
                     {hasilEssay[s.id].contohJawaban && (
                       <div className="mt-3 rounded-xl bg-brand-50 p-3">
-                        <p className="text-[11px] font-extrabold text-navy-900">Contoh jawaban yang tepat</p>
+                        <p className="text-[11px] font-extrabold text-navy-900">Jawaban ideal</p>
                         <p className="mt-1 text-[11px] leading-relaxed text-slate-600">{hasilEssay[s.id].contohJawaban}</p>
                       </div>
                     )}

@@ -9,6 +9,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
+import { buatRubrikOtomatis } from '../../lib/ai'
 import { supabase } from '../../lib/supabase'
 import { Badge, Card, Tombol } from '../../components/ui'
 
@@ -25,9 +26,7 @@ const formKosong = {
   jawaban: 0,
   pembahasan: '',
   topik: '',
-  konsep: '',
   contohJawaban: '',
-  kataKunci: [{ label: '', kata: '', bobot: 1 }],
 }
 
 function dariBaris(baris) {
@@ -42,15 +41,7 @@ function dariBaris(baris) {
     jawaban: Number(d.jawaban ?? 0),
     pembahasan: d.pembahasan ?? '',
     topik: d.topik ?? '',
-    konsep: d.konsep ?? '',
-    contohJawaban: d.contohJawaban ?? '',
-    kataKunci: Array.isArray(d.kataKunci) && d.kataKunci.length
-      ? d.kataKunci.map((k) => ({
-          label: k.label ?? '',
-          kata: Array.isArray(k.kata) ? k.kata.join(', ') : String(k.kata ?? ''),
-          bobot: k.bobot ?? 1,
-        }))
-      : [{ label: '', kata: '', bobot: 1 }],
+    contohJawaban: d.contohJawaban || d.konsep || '',
   }
 }
 
@@ -115,30 +106,6 @@ export default function KelolaSoal() {
     setErrors((prev) => ({ ...prev, pilihan: undefined, jawaban: undefined }))
   }
 
-  const ubahKunci = (i, kunci, nilai) => {
-    setForm((prev) => ({
-      ...prev,
-      kataKunci: prev.kataKunci.map((k, idx) => (idx === i ? { ...k, [kunci]: nilai } : k)),
-    }))
-    setErrors((prev) => ({ ...prev, kataKunci: undefined }))
-  }
-
-  const tambahKunci = () => {
-    setForm((prev) => ({
-      ...prev,
-      kataKunci: [...prev.kataKunci, { label: '', kata: '', bobot: 1 }],
-    }))
-    setErrors((prev) => ({ ...prev, kataKunci: undefined }))
-  }
-
-  const hapusKunci = (i) => {
-    if (form.kataKunci.length <= 1) return
-    setForm((prev) => ({
-      ...prev,
-      kataKunci: prev.kataKunci.filter((_, idx) => idx !== i),
-    }))
-  }
-
   const validasi = () => {
     const err = {}
     if (!form.pertanyaan.trim()) err.pertanyaan = 'Pertanyaan wajib diisi.'
@@ -147,22 +114,8 @@ export default function KelolaSoal() {
       if (form.pilihan.length < 2) err.pilihan = 'Minimal dua pilihan jawaban.'
       else if (form.pilihan.some((p) => !p.trim())) err.pilihan = 'Semua pilihan yang tampil harus diisi atau dihapus.'
       if (!form.pilihan[form.jawaban]?.trim()) err.jawaban = 'Pilih jawaban yang benar.'
-    } else {
-      if (!form.konsep.trim()) err.konsep = 'Penjelasan konsep wajib diisi.'
-      if (!form.contohJawaban.trim()) err.contohJawaban = 'Contoh jawaban wajib diisi.'
-
-      const kunci = form.kataKunci
-        .map((k) => ({
-          label: k.label.trim(),
-          kata: k.kata.split(',').map((x) => x.trim()).filter(Boolean),
-          bobot: Number(k.bobot),
-        }))
-        .filter((k) => k.label || k.kata.length)
-
-      if (!kunci.length) err.kataKunci = 'Tambahkan minimal satu kata kunci.'
-      else if (kunci.some((k) => !k.label || !k.kata.length || !(k.bobot > 0))) {
-        err.kataKunci = 'Lengkapi label, kata, dan bobot setiap kata kunci.'
-      }
+    } else if (!form.contohJawaban.trim()) {
+      err.contohJawaban = 'Jawaban ideal wajib diisi.'
     }
 
     setErrors(err)
@@ -196,21 +149,19 @@ export default function KelolaSoal() {
             jawaban: Number(form.jawaban),
             pembahasan: form.pembahasan.trim(),
           }
-        : {
-            id,
-            tipe: 'essay',
-            topik: form.topik.trim() || 'Umum',
-            pertanyaan: form.pertanyaan.trim(),
-            kataKunci: form.kataKunci
-              .map((k) => ({
-                label: k.label.trim(),
-                kata: k.kata.split(',').map((x) => x.trim()).filter(Boolean),
-                bobot: Number(k.bobot),
-              }))
-              .filter((k) => k.label && k.kata.length),
-            konsep: form.konsep.trim(),
-            contohJawaban: form.contohJawaban.trim(),
-          }
+        : (() => {
+            const jawabanIdeal = form.contohJawaban.trim()
+            return {
+              id,
+              tipe: 'essay',
+              topik: form.topik.trim(),
+              pertanyaan: form.pertanyaan.trim(),
+              kataKunci: buatRubrikOtomatis(jawabanIdeal),
+              rubrikOtomatis: true,
+              konsep: jawabanIdeal,
+              contohJawaban: jawabanIdeal,
+            }
+          })()
 
       const lama = form.id ? daftar.find((s) => s.id === form.id) : null
       const urutan = lama
@@ -438,93 +389,20 @@ export default function KelolaSoal() {
                 </div>
               </div>
             ) : (
-              <div className="space-y-4">
-                <div>
-                  <label className={KELAS_LABEL} htmlFor="topik">Topik</label>
-                  <input
-                    id="topik"
-                    value={form.topik}
-                    onChange={(e) => ubah('topik', e.target.value)}
-                    placeholder="Misalnya: Pembentukan gelombang"
-                    className={`mt-1.5 w-full ${KELAS_INPUT}`}
-                  />
-                </div>
-
-                <div>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className={KELAS_LABEL}>Kata kunci penilaian</span>
-                    <span className="text-[10px] text-slate-400">Dipakai untuk menilai jawaban siswa</span>
-                  </div>
-                  <div className="mt-1.5 space-y-2">
-                    {form.kataKunci.map((k, i) => (
-                      <div key={i} className="grid gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5 sm:grid-cols-[1.1fr_1.4fr_64px_32px]">
-                        <input
-                          value={k.label}
-                          onChange={(e) => ubahKunci(i, 'label', e.target.value)}
-                          placeholder="Label konsep"
-                          className={`w-full ${KELAS_INPUT}`}
-                        />
-                        <input
-                          value={k.kata}
-                          onChange={(e) => ubahKunci(i, 'kata', e.target.value)}
-                          placeholder="kata1, kata2, sinonim"
-                          className={`w-full ${KELAS_INPUT}`}
-                        />
-                        <input
-                          type="number"
-                          min="1"
-                          value={k.bobot}
-                          onChange={(e) => ubahKunci(i, 'bobot', e.target.value)}
-                          placeholder="Bobot"
-                          className={`w-full ${KELAS_INPUT}`}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => hapusKunci(i)}
-                          disabled={form.kataKunci.length <= 1}
-                          className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30"
-                          aria-label="Hapus kata kunci"
-                        >
-                          <X size={14} />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={tambahKunci}
-                    className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-brand-600"
-                  >
-                    <Plus size={13} /> Tambah kata kunci
-                  </button>
-                  <PesanError>{errors.kataKunci}</PesanError>
-                </div>
-
-                <div>
-                  <label className={KELAS_LABEL} htmlFor="konsep">Penjelasan konsep kunci</label>
-                  <textarea
-                    id="konsep"
-                    value={form.konsep}
-                    onChange={(e) => ubah('konsep', e.target.value)}
-                    placeholder="Penjelasan singkat yang muncul di feedback siswa"
-                    rows={3}
-                    className={`mt-1.5 w-full ${KELAS_INPUT}`}
-                  />
-                  <PesanError>{errors.konsep}</PesanError>
-                </div>
-
-                <div>
-                  <label className={KELAS_LABEL} htmlFor="contohJawaban">Contoh jawaban yang tepat</label>
-                  <textarea
-                    id="contohJawaban"
-                    value={form.contohJawaban}
-                    onChange={(e) => ubah('contohJawaban', e.target.value)}
-                    placeholder="Jawaban model yang ditampilkan ke siswa"
-                    rows={4}
-                    className={`mt-1.5 w-full ${KELAS_INPUT}`}
-                  />
-                  <PesanError>{errors.contohJawaban}</PesanError>
-                </div>
+              <div>
+                <label className={KELAS_LABEL} htmlFor="contohJawaban">Jawaban ideal</label>
+                <textarea
+                  id="contohJawaban"
+                  value={form.contohJawaban}
+                  onChange={(e) => ubah('contohJawaban', e.target.value)}
+                  placeholder="Tulis jawaban ideal. Jawaban ini dipakai untuk menilai dan ditampilkan ke siswa setelah submit."
+                  rows={8}
+                  className={`mt-1.5 w-full ${KELAS_INPUT}`}
+                />
+                <PesanError>{errors.contohJawaban}</PesanError>
+                <p className="mt-1 text-[10px] text-slate-400">
+                  Kata kunci penilaian dibuat otomatis dari jawaban ini.
+                </p>
               </div>
             )}
 

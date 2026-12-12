@@ -122,6 +122,7 @@ function tangkapNilai(q = '') {
 export function periksaEssay(jawaban = '', soal) {
   const teks = normalisasi(jawaban)
   const jumlahKata = teks.split(/\s+/).filter(Boolean).length
+  const rubrikOtomatis = Boolean(soal?.rubrikOtomatis)
   const ketemu = []
   const belum = []
   const rincian = []
@@ -155,7 +156,7 @@ export function periksaEssay(jawaban = '', soal) {
     ? `Yang belum muncul: ${daftar(belum)}.`
     : 'Seluruh konsep kunci sudah kamu sertakan dalam jawaban.'
 
-  const penjelasan = `${bagianBenar} ${bagianKurang}\n\n${soal?.konsep ?? ''}`.trim()
+  const penjelasan = `${bagianBenar} ${bagianKurang}\n\n${rubrikOtomatis ? '' : (soal?.konsep ?? '')}`.trim()
 
   const saran = []
   belum.slice(0, 3).forEach((label) => {
@@ -180,7 +181,53 @@ export function periksaEssay(jawaban = '', soal) {
     contohJawaban: soal?.contohJawaban ?? '',
     jawaban,
     jumlahKata,
+    rubrikOtomatis,
   }
+}
+
+const STOP_RUBRIK = new Set([
+  ...STOP,
+  'secara', 'sebagai', 'serta', 'juga', 'masih', 'setiap', 'satu', 'dua', 'tiga',
+  'empat', 'lima', 'contoh', 'contohnya', 'misalnya', 'seperti', 'antara',
+  'terhadap', 'melalui', 'menjadi', 'terjadi', 'dilakukan', 'membuat', 'memberi',
+  'memberikan', 'merupakan', 'memiliki', 'terdapat', 'yaitu', 'yakni', 'karena',
+  'sehingga', 'ketika', 'saat', 'bagi', 'oleh', 'agar', 'supaya', 'bila', 'jika',
+  'dapat', 'bisa', 'akan', 'telah', 'sudah', 'belum', 'tidak', 'bukan', 'hanya',
+  'lebih', 'paling', 'sangat', 'besar', 'kecil', 'baru', 'lama', 'lain', 'lainnya',
+])
+
+/**
+ * Buat rubrik otomatis dari jawaban ideal. Admin hanya perlu menulis soal dan
+ * jawaban; kata kunci untuk penilaian lokal tetap tersedia tanpa form manual.
+ */
+export function buatRubrikOtomatis(jawaban = '') {
+  const bersih = normalisasi(jawaban)
+  const frekuensi = new Map()
+
+  for (const mentah of bersih.split(/\s+/)) {
+    const kata = mentah.replace(/^[=.,+^/-]+|[=.,+^/-]+$/g, '')
+    if (kata.length < 4 || STOP_RUBRIK.has(kata) || /^\d/.test(kata)) continue
+    frekuensi.set(kata, (frekuensi.get(kata) ?? 0) + 1)
+  }
+
+  const pilihan = [...frekuensi.entries()]
+    .sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)
+    .slice(0, 10)
+
+  if (!pilihan.length) {
+    const cadangan = bersih
+      .split(/\s+/)
+      .map((kata) => kata.replace(/^[=.,+^/-]+|[=.,+^/-]+$/g, ''))
+      .filter((kata) => kata.length > 1 && !STOP_RUBRIK.has(kata))
+      .slice(0, 5)
+
+    if (cadangan.length) {
+      return cadangan.map((kata) => ({ label: kata, kata: [kata], bobot: 1 }))
+    }
+    return [{ label: 'Jawaban ideal', kata: [bersih || 'jawaban'], bobot: 1 }]
+  }
+
+  return pilihan.map(([kata]) => ({ label: kata, kata: [kata], bobot: 1 }))
 }
 
 const BATAS_GESER = 10
@@ -190,10 +237,12 @@ export function gabungNilai(lokal, gemini) {
   const skorGemini = Number(gemini?.skor)
   if (!Number.isFinite(skorGemini)) return { ...lokal, sumber: 'lokal' }
 
-  const skor = Math.max(
-    0,
-    Math.min(100, Math.round(Math.max(lokal.skor - BATAS_GESER, Math.min(lokal.skor + BATAS_GESER, skorGemini)))),
-  )
+  const skor = lokal?.rubrikOtomatis
+    ? Math.max(0, Math.min(100, Math.round(skorGemini)))
+    : Math.max(
+      0,
+      Math.min(100, Math.round(Math.max(lokal.skor - BATAS_GESER, Math.min(lokal.skor + BATAS_GESER, skorGemini)))),
+    )
   const saran = Array.isArray(gemini?.saran) ? gemini.saran.map(String).filter(Boolean).slice(0, 4) : []
 
   return {

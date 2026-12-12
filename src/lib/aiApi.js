@@ -42,6 +42,8 @@ export async function nilaiEssay(soal, jawaban, dasar) {
     soal: {
       pertanyaan: soal?.pertanyaan ?? '',
       konsep: soal?.konsep ?? '',
+      contohJawaban: soal?.contohJawaban ?? '',
+      rubrikOtomatis: Boolean(soal?.rubrikOtomatis),
       kataKunci: (soal?.kataKunci ?? []).map(({ label, bobot }) => ({ label, bobot })),
     },
     jawaban,

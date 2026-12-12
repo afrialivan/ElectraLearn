@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { gabungNilai, periksaEssay, tanyaTutor } from '../src/lib/ai.js'
+import { buatRubrikOtomatis, gabungNilai, periksaEssay, tanyaTutor } from '../src/lib/ai.js'
 
 const spektrum = [
   { id: 'radio', nama: 'Gelombang Radio', fMin: 1e4, fMax: 1e9, rentangFrekuensi: '10⁴–10⁹ Hz', rentangPanjang: '> 0,1 m', manfaat: ['Siaran radio'], dampak: 'Aman pada daya normal.' },
@@ -148,6 +148,24 @@ assert.equal(essayLokal.rincian.length, 2)
 assert.ok(essayLokal.rincian.every((r) => r.dapat))
 assert.equal(essayLokal.skor, 100)
 
+const rubrikOtomatis = buatRubrikOtomatis(
+  'Gelombang elektromagnetik terbentuk dari medan listrik dan medan magnet yang saling membangkitkan. Gelombang ini tidak memerlukan medium.',
+)
+assert.ok(rubrikOtomatis.length > 0)
+assert.ok(rubrikOtomatis.some((k) => k.kata.includes('medan')))
+
+const soalEssayOtomatis = {
+  ...soalEssayUji,
+  kataKunci: rubrikOtomatis,
+  rubrikOtomatis: true,
+}
+const essayOtomatis = periksaEssay(
+  'Gelombang elektromagnetik berasal dari medan listrik dan medan magnet yang saling membangkitkan sehingga bisa merambat tanpa medium. '.repeat(4),
+  soalEssayOtomatis,
+)
+assert.equal(essayOtomatis.rubrikOtomatis, true)
+assert.ok(essayOtomatis.skor > 0)
+
 const naik = gabungNilai({ ...essayLokal, skor: 70 }, { skor: 100, penjelasan: 'gemini', saran: ['a'] })
 assert.equal(naik.skor, 80)
 assert.equal(naik.sumber, 'gemini')
@@ -157,6 +175,8 @@ assert.deepEqual(naik.rincian, essayLokal.rincian)
 assert.equal(gabungNilai({ ...essayLokal, skor: 70 }, { skor: -5 }).skor, 60)
 assert.equal(gabungNilai(essayLokal, null).sumber, 'lokal')
 assert.equal(gabungNilai(essayLokal, { skor: 'abc' }).sumber, 'lokal')
+assert.equal(gabungNilai({ ...essayOtomatis, skor: 0 }, { skor: 90 }).skor, 90)
+assert.equal(gabungNilai({ ...essayLokal, rubrikOtomatis: false, skor: 0 }, { skor: 90 }).skor, 10)
 console.log('✓ Rubrik essay & gabung nilai')
 
 console.log('Semua uji AI lulus.')
