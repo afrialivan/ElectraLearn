@@ -18,7 +18,7 @@ VITE_CLOUDINARY_CLOUD_NAME=<cloud-name>
 VITE_CLOUDINARY_UPLOAD_PRESET=<unsigned-preset>
 ```
 
-Jalankan `supabase/schema.sql` lalu `supabase/seed.sql` di Supabase Dashboard → SQL Editor. Schema membuat tabel `materi`, `progress`, `profiles`, `soal`, dan `spektrum`; seed mengisi 8 materi, 10 soal, dan 7 wilayah spektrum. Keduanya aman dijalankan ulang.
+Jalankan `supabase/schema.sql` lalu `supabase/seed.sql` di Supabase Dashboard → SQL Editor. Schema membuat tabel `materi`, `progress`, `profiles`, `soal`, `spektrum`, `ai_chat`, dan `hasil_latihan`; seed mengisi 8 materi, 10 soal, dan 7 wilayah spektrum. Keduanya aman dijalankan ulang. Kalau database sudah pernah dibuat, jalankan ulang `schema.sql` untuk menambah tabel riwayat AI dan hasil latihan.
 
 ### Akun & admin
 
@@ -76,11 +76,11 @@ npm run preview
 | `/login` | Masuk (username = NIS untuk siswa) |
 | `/dashboard` | Dashboard murid |
 | `/materi` | Submateri bertahap, urutan bisa diatur dari dashboard admin |
-| `/admin` | Dashboard admin: siswa, materi, soal, password admin |
+| `/admin` | Dashboard admin: siswa, materi, soal, hasil latihan, password admin |
 | `/spektrum` | Spektrum elektromagnetik interaktif |
 | `/simulasi` | Simulasi slider frekuensi + visualisasi gelombang |
-| `/latihan` | Soal objektif & essay, feedback muncul setelah semua dikumpulkan |
-| `/tanya-ai` | Chat tutor AI |
+| `/latihan` | Soal objektif & essay, satu kali pengumpulan, feedback muncul setelah dikumpulkan |
+| `/tanya-ai` | Chat tutor AI dengan riwayat per akun |
 | `/progress` | Progress belajar |
 
 Admin hanya bisa mengakses `/admin`. Siswa tidak bisa mengakses `/admin` dan diarahkan ke `/dashboard`. Sebaliknya, admin yang membuka halaman siswa diarahkan kembali ke `/admin`.
@@ -95,7 +95,9 @@ Admin hanya bisa mengakses `/admin`. Siswa tidak bisa mengakses `/admin` dan dia
 - **Kelola materi dalam satu daftar:** tab **Materi** di dashboard admin menyediakan form judul, ringkasan, paragraf, poin penting, contoh, dan upload hingga 3 gambar. Semua materi disatukan, bisa diedit, dihapus, dan diurutkan dengan tombol **Naik** / **Turun**. Perubahan disimpan ke tabel Supabase `materi` lewat kolom `urutan`. Semua materi tampil di halaman Materi sesuai urutan, ikut dihitung progres, dan dipakai sebagai konteks jawaban AI.
 - **Gambar utuh & format asli:** gambar diunggah ke **Cloudinary** tanpa kompresi, tanpa pengecilan resolusi, dan tanpa konversi format (JPG/PNG/WebP/GIF/AVIF/SVG tetap apa adanya, termasuk transparansi & animasi). Batas 15 MB per file. Alamat gambar disimpan di Supabase bersama metadata materi. Di halaman Materi gambar tampil sesuai rasio aslinya (tanpa crop) dan bisa diklik untuk dibuka dalam lightbox ukuran penuh.
 - **Progress persisten:** materi yang dibaca, simulasi yang dipakai, jumlah soal, skor, dan riwayat aktivitas disimpan di tabel Supabase `progress` per akun. Penyebut materi mengikuti jumlah materi yang ada.
-- **Akun & dashboard admin:** admin membuat akun siswa satu per satu atau lewat import Excel (kolom `NIS`, `Nama`, `Kelas`). Username siswa = NIS, password awal = `belajar`, dan akun hanya bisa login setelah dibuat admin. Admin juga mengelola materi, soal, dan password admin. Di tab Soal, admin bisa mengatur urutan soal dengan tombol Naik/Turun, mengaktifkan/menonaktifkan soal, memilih jawaban benar lewat radio, serta mengisi kata kunci, penjelasan konsep, dan contoh jawaban untuk essay.
+- **Riwayat AI per akun:** setiap tanya jawab yang berhasil disimpan ke tabel `ai_chat` dan dimuat lagi saat siswa membuka chat. Mode pratinjau admin tidak menyimpan riwayat.
+- **Latihan satu kali:** jawaban dan hasil disimpan di `hasil_latihan` dengan `user_id` sebagai kunci utama. Siswa tidak bisa mengirim ulang; admin bisa melihat detail jawaban dan mereset hasil siswa dari tab **Hasil**.
+- **Akun & dashboard admin:** admin membuat akun siswa satu per satu atau lewat import Excel (kolom `NIS`, `Nama`, `Kelas`). Username siswa = NIS, password awal = `belajar`, dan akun hanya bisa login setelah dibuat admin. Admin juga mengelola materi, soal, hasil latihan, dan password admin. Di tab Soal, admin bisa mengatur urutan soal dengan tombol Naik/Turun, mengaktifkan/menonaktifkan soal, memilih jawaban benar lewat radio, serta mengisi kata kunci, penjelasan konsep, dan contoh jawaban untuk essay.
 
 ## Struktur singkat
 
@@ -118,4 +120,5 @@ supabase/
 
 - Tutor AI memakai Gemini lewat Edge Function `chat-ai`; kunci API hanya ada di secret Supabase. Fakta utama diambil dari tabel `materi`, `soal`, dan `spektrum`; penjelasan fisika di luar database tetap diizinkan selama relevan dengan materi, sedangkan pertanyaan di luar topik ditolak.
 - `src/lib/ai.js` tetap murni dan sinkron, dipakai untuk hitungan dan `periksaEssay`. Konteks data dikirim lewat `src/lib/pengetahuan.js`. Uji jawaban dan penilaian essay dengan `node scripts/uji-ai.mjs`.
+- Soal dan jawaban essay memakai pencegahan salin-tempel di sisi browser. Ini hanya penghalang, bukan proteksi absolut; jangan mengandalkannya untuk ujian berisiko tinggi.
 - Seluruh ilustrasi, diagram, dan ikon dibuat dengan SVG/CSS serta pustaka `lucide-react`; tidak bergantung pada gambar eksternal.

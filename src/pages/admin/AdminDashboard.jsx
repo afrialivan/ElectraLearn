@@ -8,11 +8,13 @@ import { supabase } from '../../lib/supabase'
 import { Badge, Card, PageHeader } from '../../components/ui'
 import KelolaMateri from '../KelolaMateri'
 import KelolaSoal from './KelolaSoal'
+import HasilLatihan from './HasilLatihan'
 
 const TAB = [
   { id: 'siswa', label: 'Siswa' },
   { id: 'materi', label: 'Materi' },
   { id: 'soal', label: 'Soal' },
+  { id: 'hasil', label: 'Hasil' },
   { id: 'pengaturan', label: 'Pengaturan' },
 ]
 
@@ -127,7 +129,7 @@ export default function AdminDashboard() {
       <PageHeader
         kicker="Kontrol Penuh"
         judul="Dashboard Admin"
-        deskripsi={`Masuk sebagai ${profil?.nama || profil?.username || 'admin'}. Kelola akun siswa, materi, soal, dan password admin di sini.`}
+        deskripsi={`Masuk sebagai ${profil?.nama || profil?.username || 'admin'}. Kelola akun siswa, materi, soal, hasil latihan, dan password admin di sini.`}
         icon={Users}
       />
 
@@ -222,6 +224,8 @@ export default function AdminDashboard() {
       {tab === 'materi' && <KelolaMateri />}
 
       {tab === 'soal' && <KelolaSoal />}
+
+      {tab === 'hasil' && <HasilLatihan />}
 
       {tab === 'pengaturan' && (
         <Card className="max-w-lg p-5">

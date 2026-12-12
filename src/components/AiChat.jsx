@@ -4,6 +4,7 @@ import { deteksiIntent, saranPertanyaan, tanyaTutor } from '../lib/ai'
 import { tanyaGemini } from '../lib/aiApi'
 import { useAuth } from '../lib/authContext'
 import { usePreview } from '../lib/previewContext'
+import { supabase } from '../lib/supabase'
 
 const GAGAL = 'Maaf, AI sedang tidak bisa dihubungi. Coba lagi sebentar ya.'
 const BATAS_PERTANYAAN = 5
@@ -77,7 +78,40 @@ export function AiChat({ konteks = {}, judul = 'ElectraLearn AI', className = ''
 
   useEffect(() => {
     setKuota(bacaKuota(userId))
+    setPesan([{ dari: 'ai', teks: sambutan(konteks), id: 'sambutan' }])
   }, [userId])
+
+  useEffect(() => {
+    if (!supabase || !userId || preview) return undefined
+    let aktif = true
+
+    supabase
+      .from('ai_chat')
+      .select('id,pertanyaan,jawaban,created_at')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(20)
+      .then(({ data, error }) => {
+        if (!aktif) return
+        if (error) {
+          console.warn('Gagal memuat riwayat AI:', error)
+          return
+        }
+        const baris = [...(data ?? [])].reverse()
+        if (!baris.length) return
+        const lampau = baris.flatMap((r) => [
+          { dari: 'murid', teks: r.pertanyaan, id: `m-${r.id}` },
+          { dari: 'ai', teks: r.jawaban, id: `a-${r.id}` },
+        ])
+        setPesan((prev) => {
+          const awal = prev[0]?.id === 'sambutan' ? [prev[0]] : []
+          const sisa = awal.length ? prev.slice(1) : prev
+          return [...awal, ...lampau, ...sisa]
+        })
+      })
+
+    return () => { aktif = false }
+  }, [userId, preview])
 
   useEffect(() => {
     if (sisa > 0) return undefined
@@ -137,6 +171,19 @@ export function AiChat({ konteks = {}, judul = 'ElectraLearn AI', className = ''
     }
 
     if (berhasil) pakaiKuota()
+
+    if (berhasil && !preview && supabase && userId) {
+      void supabase
+        .from('ai_chat')
+        .insert({
+          user_id: userId,
+          pertanyaan,
+          jawaban: balasan.teks,
+        })
+        .then(({ error }) => {
+          if (error) console.warn('Gagal menyimpan riwayat AI:', error)
+        })
+    }
 
     setPesan((prev) => [...prev, balasan])
     setMengetik(false)

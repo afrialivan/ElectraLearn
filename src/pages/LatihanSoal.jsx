@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { gabungNilai, periksaEssay } from '../lib/ai'
 import { nilaiEssay } from '../lib/aiApi'
+import { useAuth } from '../lib/authContext'
 import { usePreview } from '../lib/previewContext'
 import { useProgress } from '../lib/progress'
 import { supabase } from '../lib/supabase'
@@ -26,55 +27,78 @@ function toneSkor(skor) {
   return 'merah'
 }
 
+function waktuKumpul(iso) {
+  if (!iso) return ''
+  return new Date(iso).toLocaleString('id-ID', {
+    day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+  })
+}
+
 export default function LatihanSoal() {
   const { catatSoal, simpanSkor } = useProgress()
+  const { session } = useAuth()
   const { preview } = usePreview()
+  const userId = session?.user?.id
   const [SOAL_OBJEKTIF, setSOAL_OBJEKTIF] = useState([])
   const [SOAL_ESSAY, setSOAL_ESSAY] = useState([])
   const [memuat, setMuat] = useState(true)
-  const [sudahKirim, setSudahKirim] = useState(() => {
-    if (preview) return false
-    try {
-      return JSON.parse(localStorage.getItem('latihan-sudahKirim') || 'false')
-    } catch {
-      return false
-    }
-  })
-  const [pilihan, setPilihan] = useState(() => {
-    if (preview) return {}
-    try {
-      return JSON.parse(localStorage.getItem('latihan-pilihan') || '{}')
-    } catch {
-      return {}
-    }
-  })
-  const [essay, setEssay] = useState(() => {
-    if (preview) return {}
-    try {
-      return JSON.parse(localStorage.getItem('latihan-essay') || '{}')
-    } catch {
-      return {}
-    }
-  })
-  const [hasilEssay, setHasilEssay] = useState(() => {
-    if (preview) return {}
-    try {
-      return JSON.parse(localStorage.getItem('latihan-hasilEssay') || '{}')
-    } catch {
-      return {}
-    }
-  })
+  const [memuatHasil, setMemuatHasil] = useState(Boolean(supabase))
+  const [sudahKirim, setSudahKirim] = useState(false)
+  const [pilihan, setPilihan] = useState({})
+  const [essay, setEssay] = useState({})
+  const [hasilEssay, setHasilEssay] = useState({})
+  const [hasilTersimpan, setHasilTersimpan] = useState(null)
   const [menilai, setMenilai] = useState(false)
+  const [pesanGalat, setPesanGalat] = useState('')
   const [aiBuka, setAiBuka] = useState(false)
   const [konteksAi, setKonteksAi] = useState({})
 
   useEffect(() => {
-    if (preview) return
-    localStorage.setItem('latihan-sudahKirim', JSON.stringify(sudahKirim))
-    localStorage.setItem('latihan-pilihan', JSON.stringify(pilihan))
-    localStorage.setItem('latihan-essay', JSON.stringify(essay))
-    localStorage.setItem('latihan-hasilEssay', JSON.stringify(hasilEssay))
-  }, [sudahKirim, pilihan, essay, hasilEssay, preview])
+    if (preview || !supabase || !userId) {
+      setSudahKirim(false)
+      setPilihan({})
+      setEssay({})
+      setHasilEssay({})
+      setHasilTersimpan(null)
+      setPesanGalat('')
+      setMemuatHasil(false)
+      return
+    }
+
+    let aktif = true
+    setMemuatHasil(true)
+    setPesanGalat('')
+    supabase
+      .from('hasil_latihan')
+      .select('jawaban_objektif,jawaban_essay,hasil_essay,benar_objektif,total_objektif,nilai_objektif,nilai_essay,nilai_akhir,dikumpulkan_pada')
+      .eq('user_id', userId)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (!aktif) return
+        if (error) console.warn('Gagal memuat hasil latihan:', error)
+        if (data) {
+          setPilihan(data.jawaban_objektif ?? {})
+          setEssay(data.jawaban_essay ?? {})
+          setHasilEssay(data.hasil_essay ?? {})
+          setHasilTersimpan(data)
+          setSudahKirim(true)
+        } else {
+          setPilihan({})
+          setEssay({})
+          setHasilEssay({})
+          setHasilTersimpan(null)
+          setSudahKirim(false)
+        }
+        setMemuatHasil(false)
+      })
+      .catch((err) => {
+        if (!aktif) return
+        console.warn('Gagal memuat hasil latihan:', err)
+        setMemuatHasil(false)
+      })
+
+    return () => { aktif = false }
+  }, [preview, userId])
 
   useEffect(() => {
     if (!supabase) {
@@ -106,11 +130,14 @@ export default function LatihanSoal() {
 
   const benar = SOAL_OBJEKTIF.filter((s) => pilihan[s.id] === s.jawaban).length
   const skor = SOAL_OBJEKTIF.length ? Math.round((benar / SOAL_OBJEKTIF.length) * 100) : 0
+  const skorTampil = hasilTersimpan?.nilai_objektif ?? skor
+  const tanggalKumpul = waktuKumpul(hasilTersimpan?.dikumpulkan_pada)
   const essaySiap = SOAL_ESSAY.filter((s) => (essay[s.id] ?? '').trim().length >= 10).length
 
   const kumpulkan = async () => {
-    if (menilai || sudahKirim) return
+    if (menilai || sudahKirim || memuatHasil) return
     setMenilai(true)
+    setPesanGalat('')
 
     try {
       const hasil = {}
@@ -126,31 +153,77 @@ export default function LatihanSoal() {
           // Offline atau Edge Function gagal: pakai rubrik lokal.
         }
         hasil[soal.id] = nilai
-        simpanSkor({ skor: nilai.skor, total: 100, jenis: 'essay', topik: soal.topik })
       }
 
+      const nilaiObjektif = SOAL_OBJEKTIF.length
+        ? Math.round((benar / SOAL_OBJEKTIF.length) * 100)
+        : 0
+      const nilaiEssayList = Object.values(hasil)
+        .map((h) => Number(h?.skor))
+        .filter((n) => Number.isFinite(n))
+      const nilaiEssayRata = nilaiEssayList.length
+        ? Math.round(nilaiEssayList.reduce((a, n) => a + n, 0) / nilaiEssayList.length)
+        : null
+      const komponen = [
+        ...(SOAL_OBJEKTIF.length ? [nilaiObjektif] : []),
+        ...(nilaiEssayRata === null ? [] : [nilaiEssayRata]),
+      ]
+      const nilaiAkhir = komponen.length
+        ? Math.round(komponen.reduce((a, n) => a + n, 0) / komponen.length)
+        : 0
+
+      const dataHasil = {
+        user_id: userId,
+        jawaban_objektif: pilihan,
+        jawaban_essay: essay,
+        hasil_essay: hasil,
+        benar_objektif: benar,
+        total_objektif: SOAL_OBJEKTIF.length,
+        nilai_objektif: nilaiObjektif,
+        nilai_essay: nilaiEssayRata,
+        nilai_akhir: nilaiAkhir,
+      }
+
+      if (!preview) {
+        if (!supabase || !userId) throw new Error('Sesi login tidak valid.')
+        const { error } = await supabase.from('hasil_latihan').insert(dataHasil)
+        if (error) {
+          if (error.code === '23505') {
+            setSudahKirim(true)
+            setPesanGalat('Kamu sudah mengumpulkan jawaban. Muat ulang halaman untuk melihat hasil.')
+            return
+          }
+          throw error
+        }
+      }
+
+      setHasilEssay(hasil)
+      setHasilTersimpan({ ...dataHasil, dikumpulkan_pada: new Date().toISOString() })
+      setSudahKirim(true)
       catatSoal(Object.keys(pilihan).length + Object.keys(hasil).length)
       if (SOAL_OBJEKTIF.length) {
         simpanSkor({ skor: benar, total: SOAL_OBJEKTIF.length, jenis: 'objektif' })
       }
-
-      setHasilEssay(hasil)
-      setSudahKirim(true)
+      for (const soal of SOAL_ESSAY) {
+        if (hasil[soal.id]) {
+          simpanSkor({ skor: hasil[soal.id].skor, total: 100, jenis: 'essay', topik: soal.topik })
+        }
+      }
+    } catch (err) {
+      setPesanGalat(err.message ?? 'Gagal menyimpan jawaban. Coba lagi.')
     } finally {
       setMenilai(false)
     }
   }
 
   const ulangi = () => {
+    if (!preview) return
     setPilihan({})
     setEssay({})
     setHasilEssay({})
+    setHasilTersimpan(null)
     setSudahKirim(false)
-    if (preview) return
-    localStorage.removeItem('latihan-sudahKirim')
-    localStorage.removeItem('latihan-pilihan')
-    localStorage.removeItem('latihan-essay')
-    localStorage.removeItem('latihan-hasilEssay')
+    setPesanGalat('')
   }
 
   const tanyaSoal = (soal) => {
@@ -163,6 +236,8 @@ export default function LatihanSoal() {
     setAiBuka(true)
   }
 
+  const cegahSalin = (event) => event.preventDefault()
+
   const semuaSoal = [
     ...SOAL_OBJEKTIF.map((s) => ({ id: s.id, jenis: 'objektif', data: s })),
     ...SOAL_ESSAY.map((s) => ({ id: s.id, jenis: 'essay', data: s })),
@@ -173,13 +248,13 @@ export default function LatihanSoal() {
       <PageHeader
         kicker="Uji Pemahamanmu"
         judul="Latihan Soal"
-        deskripsi="Kerjakan soal pilihan ganda dan essay, lalu kumpulkan semuanya untuk melihat feedback."
+        deskripsi="Kerjakan soal pilihan ganda dan essay sekali saja. Soal tidak dapat disalin, dan jawaban essay harus ditulis sendiri."
         icon={ClipboardList}
         aksi={<Badge tone="biru">{SOAL_OBJEKTIF.length} objektif · {SOAL_ESSAY.length} essay</Badge>}
       />
 
-      {memuat ? (
-        <Card className="p-8 text-center text-sm text-slate-500">Memuat soal dari database…</Card>
+      {memuat || memuatHasil ? (
+        <Card className="p-8 text-center text-sm text-slate-500">Memuat soal dan status pengerjaan…</Card>
       ) : SOAL_OBJEKTIF.length === 0 && SOAL_ESSAY.length === 0 ? (
         <Card className="p-8 text-center">
           <ClipboardList size={28} className="mx-auto text-slate-300" />
@@ -197,14 +272,17 @@ export default function LatihanSoal() {
             <p className="mt-0.5 text-[11px] text-slate-500">Pilih satu jawaban untuk setiap soal.</p>
           </div>
           {sudahKirim && (
-            <div className="flex items-center gap-3">
-              <span className="text-xs font-bold text-slate-600">Skor kamu: <b className="text-lg text-brand-600">{skor}</b></span>
-              <button
-                onClick={ulangi}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-[11px] font-bold text-brand-700 ring-1 ring-brand-200"
-              >
-                <RotateCcw size={13} /> Ulangi
-              </button>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-xs font-bold text-slate-600">Nilai objektif: <b className="text-lg text-brand-600">{skorTampil}</b></span>
+              {tanggalKumpul && <span className="text-[10px] text-slate-400">Dikumpulkan {tanggalKumpul}</span>}
+              {preview && (
+                <button
+                  onClick={ulangi}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-[11px] font-bold text-brand-700 ring-1 ring-brand-200"
+                >
+                  <RotateCcw size={13} /> Ulangi
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -230,7 +308,14 @@ export default function LatihanSoal() {
                             : <Badge tone="merah"><X size={12} /> Kurang tepat</Badge>
                       )}
                     </div>
-                    <p className="mt-2 text-sm font-semibold leading-relaxed text-navy-800">{s.pertanyaan}</p>
+                    <p
+                      className="mt-2 select-none text-sm font-semibold leading-relaxed text-navy-800"
+                      onCopy={cegahSalin}
+                      onCut={cegahSalin}
+                      onContextMenu={cegahSalin}
+                    >
+                      {s.pertanyaan}
+                    </p>
 
                     <div className="mt-4 grid gap-2 sm:grid-cols-2">
                       {s.pilihan.map((pil, idx) => {
@@ -248,7 +333,7 @@ export default function LatihanSoal() {
                             key={idx}
                             disabled={sudahKirim}
                             onClick={() => setPilihan((prev) => ({ ...prev, [s.id]: idx }))}
-                            className={`flex items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left text-xs font-semibold leading-relaxed transition ${gaya}`}
+                            className={`flex select-none items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left text-xs font-semibold leading-relaxed transition ${gaya}`}
                           >
                             <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-md text-[10px] font-extrabold ${dipilih === idx ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-500'}`}>
                               {String.fromCharCode(65 + idx)}
@@ -291,7 +376,7 @@ export default function LatihanSoal() {
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-lg font-extrabold text-navy-900">Bagian B · Soal Essay</h2>
-            <p className="text-sm text-slate-500">Tulis penjelasan dengan kalimatmu sendiri. Semua essay dinilai setelah kamu mengumpulkan.</p>
+            <p className="text-sm text-slate-500">Tulis penjelasan dengan kalimatmu sendiri. Paste dinonaktifkan. Semua essay dinilai setelah kamu mengumpulkan.</p>
           </div>
           <button onClick={() => {
             setKonteksAi({
@@ -313,13 +398,22 @@ export default function LatihanSoal() {
                 <Badge tone="ungu" className="bg-violet-50">Essay {i + 1}</Badge>
                 <Badge tone="abu">{s.topik}</Badge>
               </div>
-              <p className="mt-3 text-sm font-semibold leading-relaxed text-navy-800">{s.pertanyaan}</p>
+              <p
+                className="mt-3 select-none text-sm font-semibold leading-relaxed text-navy-800"
+                onCopy={cegahSalin}
+                onCut={cegahSalin}
+                onContextMenu={cegahSalin}
+              >
+                {s.pertanyaan}
+              </p>
               <textarea
                 value={essay[s.id] ?? ''}
                 onChange={(e) => setEssay((prev) => ({ ...prev, [s.id]: e.target.value }))}
+                onPaste={cegahSalin}
+                onDrop={cegahSalin}
                 disabled={sudahKirim}
                 rows={7}
-                placeholder="Tulis jawabanmu di sini. Jelaskan dengan kalimat lengkap..."
+                placeholder="Tulis jawabanmu sendiri di sini. Jelaskan dengan kalimat lengkap..."
                 className="mt-4 w-full flex-1 resize-y rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm leading-relaxed text-navy-900 outline-none transition placeholder:text-slate-400 focus:border-brand-400 focus:bg-white focus:ring-4 focus:ring-brand-100 disabled:cursor-not-allowed disabled:opacity-70"
               />
               <div className="mt-3 flex items-center justify-between gap-3">
@@ -360,11 +454,14 @@ export default function LatihanSoal() {
         </div>
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4">
-          <p className="text-[11px] text-slate-500">
-            {Object.keys(pilihan).length}/{SOAL_OBJEKTIF.length} PG dijawab · {essaySiap}/{SOAL_ESSAY.length} essay siap dinilai
-          </p>
+          <div>
+            <p className="text-[11px] text-slate-500">
+              {Object.keys(pilihan).length}/{SOAL_OBJEKTIF.length} PG dijawab · {essaySiap}/{SOAL_ESSAY.length} essay siap dinilai
+            </p>
+            {pesanGalat && <p className="mt-1 text-[11px] font-semibold text-rose-600">{pesanGalat}</p>}
+          </div>
           {!sudahKirim ? (
-            <Tombol onClick={kumpulkan} disabled={menilai} icon={menilai ? undefined : CheckCircle2}>
+            <Tombol onClick={kumpulkan} disabled={menilai || memuatHasil} icon={menilai ? undefined : CheckCircle2}>
               {menilai ? (
                 <span className="inline-flex items-center gap-2"><Loader2 size={15} className="animate-spin" /> Menilai jawaban…</span>
               ) : (
@@ -373,7 +470,7 @@ export default function LatihanSoal() {
             </Tombol>
           ) : (
             <div className="flex flex-wrap gap-2">
-              <Tombol onClick={ulangi} variant="sekunder" icon={RotateCcw}>Ulangi</Tombol>
+              {preview && <Tombol onClick={ulangi} variant="sekunder" icon={RotateCcw}>Ulangi</Tombol>}
               <Tombol to="/progress" icon={ArrowRight}>Lihat Progress</Tombol>
             </div>
           )}

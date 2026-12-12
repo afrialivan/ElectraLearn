@@ -158,6 +158,64 @@ using (public.is_admin()) with check (public.is_admin());
 create policy "spektrum_baca" on public.spektrum
 for select to authenticated using (true);
 
+-- Riwayat tanya jawab AI per akun.
+create table if not exists public.ai_chat (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users on delete cascade,
+  pertanyaan text not null,
+  jawaban text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists ai_chat_user_waktu_idx on public.ai_chat (user_id, created_at desc);
+
+-- Satu baris per siswa. Admin menghapus baris ini untuk mereset jawaban.
+create table if not exists public.hasil_latihan (
+  user_id uuid primary key references auth.users on delete cascade,
+  jawaban_objektif jsonb not null default '{}'::jsonb,
+  jawaban_essay jsonb not null default '{}'::jsonb,
+  hasil_essay jsonb not null default '{}'::jsonb,
+  benar_objektif integer not null default 0,
+  total_objektif integer not null default 0,
+  nilai_objektif integer not null default 0,
+  nilai_essay integer,
+  nilai_akhir integer,
+  dikumpulkan_pada timestamptz not null default now()
+);
+
+alter table public.ai_chat enable row level security;
+alter table public.hasil_latihan enable row level security;
+
+grant select, insert on public.ai_chat to authenticated;
+grant select, insert, delete on public.hasil_latihan to authenticated;
+grant select, insert, update, delete on public.ai_chat to service_role;
+grant select, insert, update, delete on public.hasil_latihan to service_role;
+
+drop policy if exists "ai_chat_pemilik" on public.ai_chat;
+drop policy if exists "ai_chat_tulis" on public.ai_chat;
+drop policy if exists "hasil_baca" on public.hasil_latihan;
+drop policy if exists "hasil_kerjakan" on public.hasil_latihan;
+drop policy if exists "hasil_reset_admin" on public.hasil_latihan;
+
+create policy "ai_chat_pemilik" on public.ai_chat
+for select to authenticated
+using (user_id = auth.uid());
+
+create policy "ai_chat_tulis" on public.ai_chat
+for insert to authenticated
+with check (user_id = auth.uid());
+
+create policy "hasil_baca" on public.hasil_latihan
+for select to authenticated
+using (user_id = auth.uid() or public.is_admin());
+
+create policy "hasil_kerjakan" on public.hasil_latihan
+for insert to authenticated
+with check (user_id = auth.uid());
+
+create policy "hasil_reset_admin" on public.hasil_latihan
+for delete to authenticated
+using (public.is_admin());
+
 -- Setelah membuat user admin@electralearn.local di Authentication -> Users,
 -- jalankan baris ini sekali:
 -- insert into public.profiles (id, username, role, nama)

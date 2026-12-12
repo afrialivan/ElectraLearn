@@ -36,6 +36,7 @@ const MENU_ADMIN = [
   { to: '/admin', label: 'Siswa', icon: Users, tab: 'siswa' },
   { to: '/admin?tab=materi', label: 'Materi', icon: BookOpen, tab: 'materi' },
   { to: '/admin?tab=soal', label: 'Soal', icon: ClipboardList, tab: 'soal' },
+  { to: '/admin?tab=hasil', label: 'Hasil', icon: ChartNoAxesCombined, tab: 'hasil' },
   { to: '/admin?tab=pengaturan', label: 'Pengaturan', icon: KeyRound, tab: 'pengaturan' },
 ]
 
