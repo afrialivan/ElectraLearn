@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowDown, ArrowUp, Copy, Pencil, Play, Plus, Square, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Copy, Pencil, Play, Plus, Square, Trash2, X } from 'lucide-react'
 import { Badge, Card, PageHeader, Tombol } from '../../components/ui'
 import FormSoal, { formKosongSoal, dariBarisSoal } from '../../components/FormSoal'
 import ImportSoal from '../../components/ImportSoal'
@@ -29,6 +29,7 @@ export default function SesiLatihanPage() {
   const [editId, setEditId] = useState(null)
   const [formDraft, setFormDraft] = useState({ nama: '', kelas: '' })
   const [importOpen, setImportOpen] = useState(false)
+  const [modalTambahBuka, setModalTambahBuka] = useState(false)
   const [memproses, setMemproses] = useState(false)
   const [hitung, setHitung] = useState(null)
 
@@ -399,10 +400,19 @@ export default function SesiLatihanPage() {
               </button>
 
               <div className="mt-6 border-t border-slate-100 pt-5">
-                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">Soal di sesi ini ({soalEditBaru.length} soal · {poinEdit} poin)</h3>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">Soal di sesi ini ({soalEditBaru.length} soal · {poinEdit} poin)</h3>
+                  <button
+                    onClick={() => setModalTambahBuka(true)}
+                    disabled={memproses}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-2 text-[11px] font-bold text-white disabled:opacity-60"
+                  >
+                    <Plus size={14} /> Tambah Soal
+                  </button>
+                </div>
 
                 {soalEditBaru.length === 0 ? (
-                  <p className="mt-3 rounded-xl border border-dashed border-slate-200 p-5 text-center text-xs text-slate-500">Belum ada soal. Tambah manual atau impor dari Bank Soal.</p>
+                  <p className="mt-3 rounded-xl border border-dashed border-slate-200 p-5 text-center text-xs text-slate-500">Belum ada soal. Klik <b>Tambah Soal</b> untuk menulis soal baru, atau <b>Impor</b> dari Bank Soal di atas.</p>
                 ) : (
                   <div className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200">
                     {soalEditBaru.map((baris, i) => (
@@ -431,21 +441,6 @@ export default function SesiLatihanPage() {
                     ))}
                   </div>
                 )}
-
-                <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4">
-                  <h4 className="text-xs font-extrabold text-navy-900">Tambah soal baru</h4>
-                  <div className="mt-3">
-                    <FormSoal
-                      key={`draft-form-${editId}`}
-                      awal={formKosongSoal}
-                      judul="Soal baru"
-                      deskripsi="Soal langsung jadi milik sesi ini dan tidak mengubah Bank Soal."
-                      memproses={memproses}
-                      onSimpan={simpanSoalBaru}
-                      onBatal={() => {}}
-                    />
-                  </div>
-                </div>
 
                 <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
                   <button
@@ -545,6 +540,33 @@ export default function SesiLatihanPage() {
           onImport={onImport}
           memuat={memproses}
         />
+      )}
+
+      {modalTambahBuka && sesiEdit && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center p-4">
+          <button className="absolute inset-0 bg-navy-950/60 backdrop-blur-sm" onClick={() => setModalTambahBuka(false)} aria-label="Tutup tambah soal" />
+          <Card className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto p-5">
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-brand-600">Tambah Soal</p>
+                <h2 className="mt-1 text-lg font-extrabold text-navy-900">Soal baru untuk sesi ini</h2>
+                <p className="mt-1 text-[11px] text-slate-500">Soal langsung jadi milik sesi ini dan tidak mengubah Bank Soal.</p>
+              </div>
+              <button onClick={() => setModalTambahBuka(false)} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-500" aria-label="Tutup">
+                <X size={17} />
+              </button>
+            </div>
+            <FormSoal
+              key={`draft-modal-${editId}`}
+              awal={formKosongSoal}
+              judul="Detail soal"
+              deskripsi="Isi detail soal, lalu simpan ke sesi ini."
+              memproses={memproses}
+              onSimpan={async (hasil) => { await simpanSoalBaru(hasil); setModalTambahBuka(false) }}
+              onBatal={() => setModalTambahBuka(false)}
+            />
+          </Card>
+        </div>
       )}
     </div>
   )
