@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Activity,
   ArrowLeft,
@@ -7,7 +7,6 @@ import {
   Bot,
   Check,
   HeartHandshake,
-  Lightbulb,
   Palette,
   Radio,
   Sigma,
@@ -17,10 +16,10 @@ import {
 } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { useMateri } from '../lib/materiContext'
+import { bersihkanHtml, materiKeHtml } from '../lib/materiHtml'
 import { usePengetahuan } from '../lib/pengetahuan'
 import { useProgress } from '../lib/progress'
 import { AiDrawer } from '../components/AiChat'
-import GambarMateri from '../components/GambarMateri'
 import { Badge, Card, PageHeader, Tombol } from '../components/ui'
 
 const ICON = {
@@ -149,6 +148,11 @@ export default function Materi() {
   const { tandaiMateri, materiDibaca } = useProgress()
   const materi = daftarMateri[aktif] ?? daftarMateri[0]
   const IconMateri = ICON[materi?.ikon] ?? BookOpen
+  const adaKontenTersimpan = typeof materi?.kontenHtml === 'string' && Boolean(materi.kontenHtml.trim())
+  const htmlMateri = useMemo(() => {
+    const htmlTersimpan = typeof materi?.kontenHtml === 'string' ? materi.kontenHtml.trim() : ''
+    return bersihkanHtml(htmlTersimpan || materiKeHtml(materi ?? {}))
+  }, [materi])
 
   useEffect(() => {
     if (!materi?.id) return
@@ -238,56 +242,35 @@ export default function Materi() {
               </div>
             </div>
 
-            <div className="grid gap-6 p-5 sm:p-6 lg:grid-cols-[1.6fr_1fr]">
-              <div>
-                <div className="rounded-xl border-l-4 border-cyan-400 bg-cyan-50/60 px-4 py-3">
-                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-cyan-700">Inti materi</p>
-                  <p className="mt-1 text-sm font-semibold leading-relaxed text-navy-800">{materi.ringkasan}</p>
-                </div>
-
-                <div className="mt-5 space-y-3">
-                  {materi.paragraf.map((p, i) => (
-                    <p key={i} className="text-sm leading-[1.8] text-slate-600">{p}</p>
-                  ))}
-                </div>
-
-                <div className="mt-6">
-                  <h3 className="mb-3 flex items-center gap-2 text-sm font-extrabold text-navy-900">
-                    <Lightbulb size={16} className="text-amber-500" /> Poin penting
-                  </h3>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {materi.poin.map((poin) => (
-                      <div key={poin.judul} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-                        <p className="text-xs font-extrabold text-brand-700">{poin.judul}</p>
-                        <p className="mt-1 text-[11px] leading-relaxed text-slate-600">{poin.isi}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+            <div className="p-5 sm:p-6">
+              <div className="rounded-xl border-l-4 border-cyan-400 bg-cyan-50/60 px-4 py-3">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-cyan-700">Inti materi</p>
+                <p className="mt-1 text-sm font-semibold leading-relaxed text-navy-800">{materi.ringkasan}</p>
               </div>
 
-              <div className="space-y-4">
-                {materi.gambar?.length > 0 && (
-                  <div className="space-y-3">
-                    {materi.gambar.map((gambar, i) => (
-                      <GambarMateri key={gambar.id ?? gambar.src ?? i} gambar={gambar} judul={materi.judul} />
-                    ))}
-                  </div>
-                )}
-                {materi.visual !== 'gambar' && <MateriVisual type={materi.visual} />}
-                <div className="rounded-xl border border-slate-200 p-4">
-                  <h3 className="mb-2 text-xs font-extrabold text-navy-900">Contoh di sekitarmu</h3>
-                  <div className="flex flex-wrap gap-1.5">
-                    {materi.contoh.map((c) => <Badge key={c} tone="abu">{c}</Badge>)}
-                  </div>
+              {materi.visual && !['gambar', 'definisi'].includes(materi.visual) && !adaKontenTersimpan && (
+                <div className="mt-5">
+                  <MateriVisual type={materi.visual} />
                 </div>
-                <button
-                  onClick={() => setAiBuka(true)}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-navy-900 px-4 py-3 text-xs font-bold text-white transition hover:bg-navy-800"
-                >
-                  <Bot size={16} className="text-cyan-300" /> Tanya AI tentang materi ini
-                </button>
-              </div>
+              )}
+
+              {htmlMateri ? (
+                <div
+                  className="materi-kaya mt-5"
+                  dangerouslySetInnerHTML={{ __html: htmlMateri }}
+                />
+              ) : (
+                <p className="mt-5 rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-5 text-center text-xs text-slate-500">
+                  Materi ini belum memiliki isi.
+                </p>
+              )}
+
+              <button
+                onClick={() => setAiBuka(true)}
+                className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-navy-900 px-4 py-3 text-xs font-bold text-white transition hover:bg-navy-800"
+              >
+                <Bot size={16} className="text-cyan-300" /> Tanya AI tentang materi ini
+              </button>
             </div>
           </Card>
 

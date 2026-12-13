@@ -1,47 +1,39 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
   Check,
-  FileImage,
-  ImagePlus,
   Info,
   PenLine,
-  Plus,
   Save,
-  Trash2,
   X,
 } from 'lucide-react'
-import { unggahGambar } from '../lib/cloudinary'
-import { formatUkuran, namaTanpaEkstensi, validasiGambar } from '../lib/gambar'
 import { useMateri } from '../lib/materiContext'
-import { useSumberGambar } from '../components/GambarMateri'
+import { bersihkanHtml, htmlKeParagraf, materiKeHtml, ringkasanDariHtml } from '../lib/materiHtml'
 import { Badge, Card, PageHeader, Tombol } from '../components/ui'
 
-const BATAS_GAMBAR = 3
-const BATAS_FILE = 15 * 1024 * 1024
+const EditorMateri = lazy(() => import('../components/EditorMateri'))
 
 const formKosong = {
   judul: '',
   ringkasan: '',
-  paragraf: '',
-  poin: [{ judul: '', isi: '' }],
-  contoh: '',
-  gambar: [],
+  kontenHtml: '',
 }
 
 function dariMateri(m) {
-  if (!m) return formKosong
+  if (!m) return { ...formKosong }
+  const htmlTersimpan = typeof m.kontenHtml === 'string' ? m.kontenHtml.trim() : ''
   return {
     judul: m.judul ?? '',
     ringkasan: m.ringkasan ?? '',
-    paragraf: (m.paragraf ?? []).join('\n'),
-    poin: (m.poin ?? []).length ? m.poin.map((p) => ({ ...p })) : [{ judul: '', isi: '' }],
-    contoh: (m.contoh ?? []).join(', '),
-    gambar: (m.gambar ?? []).map((g) => ({ ...g })),
+    kontenHtml: htmlTersimpan || materiKeHtml(m),
   }
+}
+
+function jumlahGambar(m) {
+  return (String(m.kontenHtml ?? '').match(/<img\b/gi) ?? []).length || (m.gambar ?? []).length
 }
 
 export default function KelolaMateri() {
@@ -59,89 +51,45 @@ export default function KelolaMateri() {
 
   const ubah = (kunci, nilai) => setForm((prev) => ({ ...prev, [kunci]: nilai }))
 
-  const ubahPoin = (i, kunci, nilai) =>
-    setForm((prev) => ({
-      ...prev,
-      poin: prev.poin.map((p, idx) => (idx === i ? { ...p, [kunci]: nilai } : p)),
-    }))
-
-  const tambahGambar = async (event) => {
-    const berkas = Array.from(event.target.files ?? [])
-    event.target.value = ''
-    if (!berkas.length) return
-
-    let slot = BATAS_GAMBAR - form.gambar.length
-    if (slot <= 0) {
-      setNotif({ jenis: 'gagal', teks: `Maksimal ${BATAS_GAMBAR} gambar per materi.` })
-      return
-    }
-
-    setMemproses(true)
-    const ditambah = []
-    const gagal = []
-    for (const file of berkas) {
-      if (slot <= 0) break
-      try {
-        validasiGambar(file, BATAS_FILE)
-        const meta = await unggahGambar(file)
-        ditambah.push({ ...meta, caption: '', alt: namaTanpaEkstensi(meta.nama) })
-        slot -= 1
-      } catch (err) {
-        gagal.push(err.message ?? `${file.name} gagal disimpan.`)
-      }
-    }
-    if (ditambah.length) {
-      setForm((prev) => ({ ...prev, gambar: [...prev.gambar, ...ditambah] }))
-    }
-    if (ditambah.length || gagal.length) {
-      const pesan = []
-      if (ditambah.length) pesan.push(`${ditambah.length} gambar diunggah ke Cloudinary (tanpa kompresi).`)
-      if (gagal.length) pesan.push(gagal.join(' '))
-      setNotif({ jenis: ditambah.length ? 'sukses' : 'gagal', teks: pesan.join(' ') })
-    }
-    setMemproses(false)
-  }
-
-  const hapusGambarFormasi = (i) =>
-    setForm((prev) => ({ ...prev, gambar: prev.gambar.filter((_, idx) => idx !== i) }))
-
   const simpan = async (event) => {
     event.preventDefault()
-    const paragraf = form.paragraf.split('\n').map((s) => s.trim()).filter(Boolean)
     const judul = form.judul.trim()
+    const html = bersihkanHtml(form.kontenHtml)
+    const paragraf = htmlKeParagraf(html)
+    const adaGambar = /<img\b/i.test(html)
 
     if (!judul) {
       setNotif({ jenis: 'gagal', teks: 'Judul materi wajib diisi.' })
       return
     }
-    if (!paragraf.length) {
-      setNotif({ jenis: 'gagal', teks: 'Tulis minimal satu paragraf materi.' })
+    if (!paragraf.length && !adaGambar) {
+      setNotif({ jenis: 'gagal', teks: 'Tulis isi materi atau sisipkan gambar terlebih dahulu.' })
       return
     }
 
     const data = {
       judul,
       ikon: 'sparkles',
-      visual: form.gambar.length ? 'gambar' : 'definisi',
-      ringkasan: form.ringkasan.trim() || paragraf[0].slice(0, 160),
+      visual: 'definisi',
+      ringkasan: form.ringkasan.trim() || ringkasanDariHtml(html).slice(0, 160) || `Materi ${judul}`,
+      kontenHtml: html,
       paragraf,
-      poin: form.poin
-        .filter((p) => p.judul.trim() || p.isi.trim())
-        .map((p) => ({ judul: p.judul.trim() || 'Poin penting', isi: p.isi.trim() })),
-      contoh: form.contoh.split(',').map((s) => s.trim()).filter(Boolean),
-      gambar: form.gambar.map((g) => ({
-        ...g,
-        caption: g.caption ?? '',
-        alt: g.alt || 'Ilustrasi materi',
-      })),
+      poin: [],
+      contoh: [],
+      gambar: [],
     }
 
-    const hasil = editingId ? await ubahMateri(editingId, data) : await tambahMateri(data)
-    if (!hasil.ok) {
-      setNotif({ jenis: 'gagal', teks: hasil.pesan })
-      return
+    setMemproses(true)
+    try {
+      const hasil = editingId ? await ubahMateri(editingId, data) : await tambahMateri(data)
+      if (!hasil.ok) {
+        setNotif({ jenis: 'gagal', teks: hasil.pesan })
+        return
+      }
+      navigate('/admin?tab=materi')
+    } finally {
+      setMemproses(false)
     }
-    navigate('/admin?tab=materi')
   }
 
   const hapus = async (m) => {
@@ -161,7 +109,7 @@ export default function KelolaMateri() {
 
   const mulaiBaru = () => {
     setEditingId(null)
-    setForm(formKosong)
+    setForm({ ...formKosong })
     setNotif(null)
   }
 
@@ -176,14 +124,12 @@ export default function KelolaMateri() {
     navigate('/admin?tab=materi')
   }
 
-  const jumlahGambar = form.gambar.length
-
   return (
     <div>
       <PageHeader
         kicker="Konten & Personalisasi"
         judul="Kelola Materi"
-        deskripsi="Tambah, edit, hapus, dan urutkan materi dalam satu daftar. Perubahan disinkronkan ke Supabase, gambar disimpan di Cloudinary, tampil di halaman Materi, ikut dihitung dalam progres, dan dipakai AI sebagai konteks."
+        deskripsi="Tulis materi dengan editor seperti Word: bold, ukuran font, daftar, dan gambar langsung di dalam teks. Perubahan disinkronkan ke Supabase, gambar disimpan di Cloudinary, dan isi materi dipakai AI sebagai konteks."
         icon={PenLine}
         aksi={<Tombol to="/admin?tab=materi" variant="sekunder" icon={ArrowLeft}>Kembali ke Admin</Tombol>}
       />
@@ -210,7 +156,7 @@ export default function KelolaMateri() {
                 {editingId ? 'Edit materi' : 'Materi baru'}
               </h2>
               <p className="mt-0.5 text-[11px] text-slate-500">
-                Isi sesuai kebutuhan Anda. Gambar disimpan apa adanya, tampil utuh, dan bisa diperbesar.
+                Poin penting, contoh, dan gambar bisa langsung ditulis di dalam editor.
               </p>
             </div>
             {editingId && (
@@ -235,133 +181,33 @@ export default function KelolaMateri() {
               <Input
                 value={form.ringkasan}
                 onChange={(e) => ubah('ringkasan', e.target.value)}
-                placeholder="Satu kalimat inti materi. Jika kosong, diambil dari paragraf pertama."
+                placeholder="Satu kalimat inti materi. Jika kosong, diambil dari isi materi."
               />
             </div>
 
             <div>
               <Label>Isi materi *</Label>
-              <textarea
-                value={form.paragraf}
-                onChange={(e) => ubah('paragraf', e.target.value)}
-                rows={6}
-                placeholder={'Tulis penjelasan di sini.\nSatu paragraf per baris.'}
-                className="w-full resize-y rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm leading-relaxed outline-none focus:border-brand-400 focus:bg-white focus:ring-4 focus:ring-brand-100"
-              />
-              <p className="mt-1 text-[11px] text-slate-400">Tip: tekan Enter untuk memisahkan paragraf.</p>
-            </div>
-
-            <div>
-              <div className="mb-2 flex items-center justify-between">
-                <Label className="mb-0">Poin penting</Label>
-                <button
-                  type="button"
-                  onClick={() => setForm((prev) => ({ ...prev, poin: [...prev.poin, { judul: '', isi: '' }] }))}
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-brand-600"
-                >
-                  <Plus size={13} /> Tambah poin
-                </button>
-              </div>
-              <div className="space-y-2">
-                {form.poin.map((p, i) => (
-                  <div key={i} className="flex gap-2">
-                    <input
-                      value={p.judul}
-                      onChange={(e) => ubahPoin(i, 'judul', e.target.value)}
-                      placeholder="Judul poin"
-                      className="w-1/3 min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs outline-none focus:border-brand-400 focus:bg-white"
-                    />
-                    <input
-                      value={p.isi}
-                      onChange={(e) => ubahPoin(i, 'isi', e.target.value)}
-                      placeholder="Penjelasan poin"
-                      className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs outline-none focus:border-brand-400 focus:bg-white"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setForm((prev) => ({ ...prev, poin: prev.poin.filter((_, idx) => idx !== i) }))}
-                      className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                      aria-label="Hapus poin"
-                    >
-                      <X size={15} />
-                    </button>
+              <Suspense
+                fallback={(
+                  <div className="grid min-h-56 place-items-center rounded-2xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-400">
+                    Memuat editor…
                   </div>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <Label>Contoh kehidupan sehari-hari</Label>
-              <Input
-                value={form.contoh}
-                onChange={(e) => ubah('contoh', e.target.value)}
-                placeholder="Pisahkan dengan koma, misalnya: radar, GPS, satelit"
-              />
-            </div>
-
-            <div>
-              <Label>Gambar ilustrasi ({jumlahGambar}/{BATAS_GAMBAR})</Label>
-              <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-brand-200 bg-brand-50/50 px-4 py-7 text-center transition hover:border-brand-400 hover:bg-brand-50">
-                <ImagePlus size={24} className="text-brand-500" />
-                <span className="text-xs font-bold text-brand-700">
-                  {memproses ? 'Menyimpan gambar…' : 'Klik untuk pilih gambar'}
-                </span>
-                <span className="text-[11px] text-slate-500">
-                  JPG/PNG/WebP/GIF/AVIF/SVG · maks. {formatUkuran(BATAS_FILE)} · format & resolusi asli dipertahankan
-                </span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  onChange={tambahGambar}
-                  disabled={memproses || form.gambar.length >= BATAS_GAMBAR}
-                  className="hidden"
+                )}
+              >
+                <EditorMateri
+                  key={editingId ?? 'baru'}
+                  value={form.kontenHtml}
+                  onChange={(html) => ubah('kontenHtml', html)}
                 />
-              </label>
-
-              {form.gambar.length > 0 && (
-                <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                  {form.gambar.map((g, i) => (
-                    <div key={g.id ?? g.src ?? i} className="overflow-hidden rounded-xl border border-slate-200">
-                      <PratinjauGambar gambar={g} />
-                      <div className="flex items-center gap-1.5 border-b border-slate-100 bg-slate-50/70 px-2 py-1.5 text-[10px] font-semibold text-slate-500">
-                        <FileImage size={12} className="shrink-0 text-brand-500" />
-                        <span className="min-w-0 flex-1 truncate">{g.nama || g.alt || 'Gambar'}</span>
-                        <span className="shrink-0">{formatUkuran(g.ukuran)}</span>
-                        <span className="shrink-0 uppercase text-slate-400">{g.tipe?.split('/')[1] || 'gambar'}</span>
-                      </div>
-                      <div className="flex gap-2 p-2">
-                        <input
-                          value={g.caption ?? ''}
-                          onChange={(e) =>
-                            setForm((prev) => ({
-                              ...prev,
-                              gambar: prev.gambar.map((item, idx) =>
-                                idx === i ? { ...item, caption: e.target.value } : item,
-                              ),
-                            }))
-                          }
-                          placeholder="Tulis keterangan gambar"
-                          className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-[11px] outline-none focus:border-brand-400"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => hapusGambarFormasi(i)}
-                          className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-rose-50 text-rose-600"
-                          aria-label="Hapus gambar"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+              </Suspense>
+              <p className="mt-1.5 text-[11px] text-slate-400">
+                Gunakan toolbar untuk bold, ukuran font, daftar, dan gambar. Semua format tampil di halaman siswa.
+              </p>
             </div>
 
             <div className="flex flex-wrap gap-3 border-t border-slate-100 pt-5">
               <Tombol type="submit" icon={Save} disabled={memproses}>
-                {editingId ? 'Simpan Perubahan' : 'Simpan Materi'}
+                {memproses ? 'Menyimpan…' : editingId ? 'Simpan Perubahan' : 'Simpan Materi'}
               </Tombol>
               <Tombol type="button" onClick={batalkan} variant="sekunder">Batal</Tombol>
             </div>
@@ -372,9 +218,9 @@ export default function KelolaMateri() {
           <Card className="p-5">
             <h2 className="text-sm font-extrabold text-navy-900">Penyimpanan cloud</h2>
             <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-              Teks materi tersimpan di <b>Supabase</b>. Gambar asli — tanpa kompresi, tanpa pengecilan
-              resolusi, dan formatnya dipertahankan — diunggah ke <b>Cloudinary</b>; alamatnya disimpan di Supabase.
-              Tidak ada data materi yang disimpan di browser.
+              Format dan teks materi tersimpan sebagai HTML di <b>Supabase</b>. Gambar asli — tanpa kompresi
+              dan tanpa pengecilan resolusi — diunggah ke <b>Cloudinary</b>, lalu alamatnya ikut tersimpan
+              di dalam materi. Tidak ada data materi yang disimpan di browser.
             </p>
           </Card>
 
@@ -398,7 +244,7 @@ export default function KelolaMateri() {
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-xs font-extrabold text-navy-800">{m.judul}</p>
                         <p className="text-[10px] text-slate-500">
-                          {(m.paragraf ?? []).length} paragraf · {(m.gambar ?? []).length} gambar
+                          {(m.paragraf ?? []).length} blok · {jumlahGambar(m)} gambar
                         </p>
                       </div>
                     </div>
@@ -442,24 +288,11 @@ export default function KelolaMateri() {
               <h3 className="text-xs font-extrabold">Semua edit ikut dipakai AI</h3>
             </div>
             <p className="mt-2 text-[11px] leading-relaxed text-slate-600">
-              Saat Anda menekan <b>Tanya AI</b> pada materi mana pun, tutor akan menjawab berdasarkan isi materi yang Anda tulis.
+              Saat Anda menekan <b>Tanya AI</b> pada materi mana pun, tutor akan menjawab berdasarkan teks yang Anda tulis di editor.
             </p>
           </Card>
         </div>
       </div>
-    </div>
-  )
-}
-
-function PratinjauGambar({ gambar }) {
-  const { sumber, status } = useSumberGambar(gambar)
-  return (
-    <div className="flex h-32 items-center justify-center bg-slate-50 p-2">
-      {status === 'memuat' && <span className="text-[11px] font-semibold text-slate-400">Memuat pratinjau…</span>}
-      {status === 'gagal' && <span className="text-[11px] font-semibold text-rose-500">Pratinjau gagal dimuat</span>}
-      {status === 'siap' && sumber && (
-        <img src={sumber} alt={gambar.alt || 'Pratinjau gambar'} className="max-h-full max-w-full object-contain" />
-      )}
     </div>
   )
 }

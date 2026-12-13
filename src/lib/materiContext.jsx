@@ -16,6 +16,7 @@ function barisMateri(materi) {
     judul: materi.judul,
     ringkasan: materi.ringkasan ?? '',
     paragraf: Array.isArray(materi.paragraf) ? materi.paragraf : [],
+    konten_html: materi.kontenHtml ?? '',
     poin: Array.isArray(materi.poin) ? materi.poin : [],
     contoh: Array.isArray(materi.contoh) ? materi.contoh : [],
     gambar: Array.isArray(materi.gambar) ? materi.gambar : [],
@@ -31,7 +32,7 @@ async function muatDariSupabase() {
   if (!supabase) return null
   const { data, error } = await supabase
     .from('materi')
-    .select('id,judul,ringkasan,paragraf,poin,contoh,gambar,urutan,ikon,visual')
+    .select('*')
     .order('urutan', { ascending: true })
   if (error) throw error
   if (!data?.length) return null
@@ -42,6 +43,7 @@ async function muatDariSupabase() {
       judul: b.judul,
       ringkasan: b.ringkasan ?? '',
       paragraf: b.paragraf ?? [],
+      kontenHtml: b.konten_html ?? '',
       poin: b.poin ?? [],
       contoh: b.contoh ?? [],
       gambar: b.gambar ?? [],
@@ -99,7 +101,10 @@ export function MateriProvider({ children }) {
       return { ok: true }
     } catch (err) {
       console.warn('Gagal menyimpan materi ke Supabase:', err)
-      return { ok: false, pesan: 'Gagal menyimpan materi ke Supabase. Coba lagi.' }
+      const pesan = String(err?.message ?? '').includes('konten_html')
+        ? 'Kolom konten_html belum ada di Supabase. Jalankan schema.sql terbaru, lalu coba lagi.'
+        : 'Gagal menyimpan materi ke Supabase. Coba lagi.'
+      return { ok: false, pesan }
     }
   }, [])
 

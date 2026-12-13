@@ -18,7 +18,11 @@ VITE_CLOUDINARY_CLOUD_NAME=<cloud-name>
 VITE_CLOUDINARY_UPLOAD_PRESET=<unsigned-preset>
 ```
 
-Jalankan `supabase/schema.sql` lalu `supabase/seed.sql` di Supabase Dashboard → SQL Editor. Schema membuat tabel `materi`, `progress`, `profiles`, `soal`, `spektrum`, `ai_chat`, dan `hasil_latihan`; seed mengisi 8 materi, 10 soal, dan 7 wilayah spektrum. Keduanya aman dijalankan ulang. Kalau database sudah pernah dibuat, jalankan ulang `schema.sql` untuk menambah tabel riwayat AI dan hasil latihan.
+Jalankan `supabase/schema.sql` lalu `supabase/seed.sql` di Supabase Dashboard → SQL Editor. Schema membuat tabel `materi`, `progress`, `profiles`, `soal`, `spektrum`, `ai_chat`, dan `hasil_latihan`; seed mengisi 8 materi, 10 soal, dan 7 wilayah spektrum. Keduanya aman dijalankan ulang. Kalau database sudah pernah dibuat, jalankan ulang `schema.sql` untuk menambah tabel riwayat AI, hasil latihan, dan kolom editor materi:
+
+```sql
+alter table public.materi add column if not exists konten_html text;
+```
 
 ### Akun & admin
 
@@ -92,8 +96,8 @@ Admin hanya bisa mengakses `/admin`. Siswa tidak bisa mengakses `/admin` dan dia
 - **Tutor AI Gemini:** chatbot memanggil Edge Function `chat-ai` yang meneruskan pertanyaan ke Gemini dengan konteks materi, soal, dan spektrum dari Supabase. Konteks disaring dulu ke bagian yang paling relevan dengan pertanyaan (materi teratas, soal hanya jika bertanya tentang latihan, spektrum hanya jika menyebut spektrum/band) agar jawaban fokus. Konteks database jadi acuan; jika pertanyaan masih relevan dengan gelombang elektromagnetik atau fisika SMA, AI boleh menambah penjelasan di luar database (ditandai "Di luar materi database:"), sedangkan pertanyaan di luar topik ditolak. Pertanyaan hitungan `c = f × λ` tetap dihitung lokal agar akurat. Kalau Edge Function belum di-deploy atau jaringan gagal, chatbot menampilkan pesan error; pertanyaan hitungan tetap dijawab lokal. Kunci API tidak pernah masuk ke browser.
 - **Penilaian essay hybrid:** admin hanya mengisi pertanyaan dan jawaban ideal. Kata kunci rubrik dibuat otomatis dari jawaban ideal untuk penilaian lokal, lalu Gemini menulis ringkasan dan saran perbaikan. Soal baru memakai skor Gemini sebagai acuan utama; soal lama yang masih punya rubrik manual tetap memakai batas geser 10 poin. Kalau Gemini gagal, hasil essay tetap tampil memakai rubrik lokal. Jawaban ideal ditampilkan ke siswa setelah submit.
 - **Tutor bertahap:** saat konteksnya sedang mengerjakan soal, AI memberi petunjuk langkah demi langkah dan tidak langsung memberi kunci jawaban.
-- **Kelola materi dalam satu daftar:** tab **Materi** di dashboard admin menyediakan form judul, ringkasan, paragraf, poin penting, contoh, dan upload hingga 3 gambar. Semua materi disatukan, bisa diedit, dihapus, dan diurutkan dengan tombol **Naik** / **Turun**. Perubahan disimpan ke tabel Supabase `materi` lewat kolom `urutan`. Semua materi tampil di halaman Materi sesuai urutan, ikut dihitung progres, dan dipakai sebagai konteks jawaban AI.
-- **Gambar utuh & format asli:** gambar diunggah ke **Cloudinary** tanpa kompresi, tanpa pengecilan resolusi, dan tanpa konversi format (JPG/PNG/WebP/GIF/AVIF/SVG tetap apa adanya, termasuk transparansi & animasi). Batas 15 MB per file. Alamat gambar disimpan di Supabase bersama metadata materi. Di halaman Materi gambar tampil sesuai rasio aslinya (tanpa crop) dan bisa diklik untuk dibuka dalam lightbox ukuran penuh.
+- **Kelola materi seperti Word:** tab **Materi** di dashboard admin memakai editor rich text untuk judul, ringkasan, dan isi materi. Poin penting, contoh, dan gambar ditulis langsung di dalam isi materi; toolbar menyediakan bold, italic, underline, heading, ukuran font, daftar, perataan, link, dan gambar inline. Materi lama otomatis dikonversi ke format editor saat dibuka. Semua materi bisa diedit, dihapus, dan diurutkan dengan tombol **Naik** / **Turun**; urutan disimpan di tabel Supabase `materi`. Isi materi tampil di halaman Materi sesuai urutan, ikut dihitung progres, dan dipakai sebagai konteks jawaban AI.
+- **Gambar utuh & format asli:** gambar diunggah ke **Cloudinary** tanpa kompresi, tanpa pengecilan resolusi, dan tanpa konversi format (JPG/PNG/WebP/GIF/AVIF/SVG tetap apa adanya, termasuk transparansi & animasi). Batas 15 MB per file. Alamat gambar disimpan di dalam HTML materi di Supabase. Gambar inline tampil responsif di halaman Materi.
 - **Progress persisten:** materi yang dibaca, simulasi yang dipakai, jumlah soal, skor, dan riwayat aktivitas disimpan di tabel Supabase `progress` per akun. Penyebut materi mengikuti jumlah materi yang ada.
 - **Riwayat AI per akun:** setiap tanya jawab yang berhasil disimpan ke tabel `ai_chat` dan dimuat lagi saat siswa membuka chat. Mode pratinjau admin tidak menyimpan riwayat.
 - **Latihan satu kali:** jawaban dan hasil disimpan di `hasil_latihan` dengan `user_id` sebagai kunci utama. Siswa tidak bisa mengirim ulang; admin bisa melihat detail jawaban dan mereset hasil siswa dari tab **Hasil**.
@@ -103,8 +107,8 @@ Admin hanya bisa mengakses `/admin`. Siswa tidak bisa mengakses `/admin` dan dia
 
 ```
 src/
-  lib/         physics.js, ai.js, gambar.js, gambarDB.js, supabase.js, soal.js, spektrum.js, pengetahuan.js, cloudinary.js, authContext.jsx, materiContext.jsx, progress.jsx, migrasiLokal.js
-  components/  Layout, ui, WaveViz, AiChat, GambarMateri
+  lib/         physics.js, ai.js, gambar.js, gambarDB.js, materiHtml.js, supabase.js, soal.js, spektrum.js, pengetahuan.js, cloudinary.js, authContext.jsx, materiContext.jsx, progress.jsx, migrasiLokal.js
+  components/  Layout, ui, WaveViz, AiChat, GambarMateri, EditorMateri
   pages/       halaman aplikasi + admin
 
 scripts/

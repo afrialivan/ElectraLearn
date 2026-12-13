@@ -6,6 +6,7 @@ id text primary key,
 judul text not null,
 ringkasan text,
 paragraf text[] not null default '{}',
+konten_html text,
 poin jsonb not null default '[]'::jsonb,
 contoh text[] not null default '{}',
 gambar jsonb not null default '[]'::jsonb,
@@ -20,6 +21,7 @@ updated_at timestamptz not null default now()
 alter table public.materi add column if not exists urutan integer not null default 0;
 alter table public.materi add column if not exists ikon text not null default 'sparkles';
 alter table public.materi add column if not exists visual text not null default 'definisi';
+alter table public.materi add column if not exists konten_html text;
 
 with nim as (
   select id, row_number() over (order by updated_at asc) - 1 as n
