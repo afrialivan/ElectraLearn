@@ -317,6 +317,44 @@ create trigger jaga_soal_sesi
 before update on public.sesi_latihan
 for each row execute function public.jaga_soal_sesi();
 
+-- Daftar kelas resmi (master). profiles.kelas & sesi_latihan.kelas tetap teks nama kelas.
+create table if not exists public.kelas (
+  id uuid primary key default gen_random_uuid(),
+  nama text not null unique,
+  urutan integer not null default 0,
+  created_at timestamptz not null default now()
+);
+
+-- Isi otomatis dari kelas yang sudah dipakai (aman dijalankan ulang).
+with gabung as (
+  select btrim(kelas) as nama from public.profiles
+  where kelas is not null and btrim(kelas) <> ''
+  union
+  select btrim(kelas) as nama from public.sesi_latihan
+  where kelas is not null and btrim(kelas) <> ''
+),
+urut as (
+  select nama, (row_number() over (order by nama) - 1)::int as urutan from gabung
+)
+insert into public.kelas (nama, urutan)
+select nama, urutan from urut
+on conflict (nama) do nothing;
+
+alter table public.kelas enable row level security;
+
+drop policy if exists "kelas_baca" on public.kelas;
+create policy "kelas_baca" on public.kelas
+for select to authenticated
+using (true);
+
+drop policy if exists "kelas_kelola_admin" on public.kelas;
+create policy "kelas_kelola_admin" on public.kelas
+for all to authenticated
+using (public.is_admin())
+with check (public.is_admin());
+
+grant select, insert, update, delete on public.kelas to authenticated;
+
 -- Setelah membuat user admin@electralearn.local di Authentication -> Users,
 -- jalankan baris ini sekali:
 -- insert into public.profiles (id, username, role, nama)

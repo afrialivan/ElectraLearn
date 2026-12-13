@@ -4,6 +4,7 @@ import { Eye, RefreshCw, RotateCcw, X } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { hitungPenilaian, labelSkorAkhir } from '../../lib/penilaian'
 import { soalDariSesi } from '../../lib/sesi'
+import { ambilDaftarKelas } from '../../lib/kelas'
 import { Badge, Card } from '../../components/ui'
 
 const INPUT =
@@ -43,6 +44,7 @@ export default function HasilLatihanPage() {
   const [detail, setDetail] = useState(null)
   const [sesiIdDipilih, setSesiIdDipilih] = useState(() => params.get('sesi') ?? '')
   const [kelasFilter, setKelasFilter] = useState('semua')
+  const [kelasMaster, setKelasMaster] = useState([])
 
   const sesiTerpilih = useMemo(
     () => sesiList.find((s) => s.id === sesiIdDipilih) ?? null,
@@ -53,15 +55,17 @@ export default function HasilLatihanPage() {
     if (!supabase) { setMemuat(false); return }
     setMemuat(true)
     try {
-      const [sesiRes, profilRes, hasilRes] = await Promise.all([
+      const [sesiRes, profilRes, hasilRes, daftarKelas] = await Promise.all([
         supabase.from('sesi_latihan').select('*').order('created_at', { ascending: false }),
         supabase.from('profiles').select('id,username,nama,kelas').eq('role', 'siswa').order('username', { ascending: true }),
         supabase.from('hasil_latihan').select('*'),
+        ambilDaftarKelas(),
       ])
       const sesiData = sesiRes.data ?? []
       setSesiList(sesiData)
       setSiswa(profilRes.data ?? [])
       setHasil(hasilRes.data ?? [])
+      setKelasMaster((daftarKelas ?? []).map((k) => k.nama))
 
       // pilih default: param URL > aktif > ditutup terbaru
       setSesiIdDipilih((prev) => {
@@ -92,10 +96,11 @@ export default function HasilLatihanPage() {
   }, [params, sesiIdDipilih])
 
   const kelasOpsi = useMemo(() => {
-    const set = new Set()
-    siswa.forEach((s) => { if (s.kelas) set.add(s.kelas) })
-    return [...set].sort()
-  }, [siswa])
+    const hasil = [...kelasMaster]
+    const ekstra = new Set()
+    siswa.forEach((s) => { if (s.kelas && !hasil.includes(s.kelas)) ekstra.add(s.kelas) })
+    return [...hasil, ...[...ekstra].sort()]
+  }, [kelasMaster, siswa])
 
   // Tentukan kelas filter efektif untuk sesi terpilih
   useEffect(() => {

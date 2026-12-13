@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import * as XLSX from 'xlsx'
-import { FileSpreadsheet, KeyRound, Trash2, Users } from 'lucide-react'
+import { FileSpreadsheet, KeyRound, Pencil, Plus, Trash2, Users } from 'lucide-react'
 import { aturSiswa, buatSiswa, hapusSiswa, importSiswa } from '../../lib/adminApi'
+import { ambilDaftarKelas, cariKelas, hapusKelas, renameKelas, tambahKelas } from '../../lib/kelas'
 import { useAuth } from '../../lib/authContext'
 import { supabase } from '../../lib/supabase'
 import { Badge, Card, PageHeader } from '../../components/ui'
@@ -27,6 +28,12 @@ export default function AdminDashboard() {
   const tab = TAB.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'siswa'
   const { profil, changePassword } = useAuth()
   const [siswa, setSiswa] = useState([])
+  const [daftarKelas, setDaftarKelas] = useState([])
+  const [kelasBaru, setKelasBaru] = useState('')
+  const [kelasFormBaru, setKelasFormBaru] = useState('')
+  const [editKelasId, setEditKelasId] = useState(null)
+  const [editKelasNama, setEditKelasNama] = useState('')
+  const [memprosesKelas, setMemprosesKelas] = useState(false)
   const [form, setForm] = useState(formKosong)
   const [notif, setNotif] = useState(null)
   const [memproses, setMemproses] = useState(false)
@@ -46,8 +53,128 @@ export default function AdminDashboard() {
 
   useEffect(() => { void muatSiswa() }, [muatSiswa])
 
+  const muatKelas = useCallback(async () => {
+    try {
+      setDaftarKelas(await ambilDaftarKelas())
+    } catch (err) {
+      setNotif({ jenis: 'gagal', teks: err.message })
+    }
+  }, [])
+
+  useEffect(() => { void muatKelas() }, [muatKelas])
+
+  const submitKelasBaru = async (event) => {
+    event?.preventDefault()
+    const nama = kelasBaru.trim()
+    if (!nama) return
+    setMemprosesKelas(true)
+    setNotif(null)
+    try {
+      await tambahKelas(nama)
+      setKelasBaru('')
+      setNotif({ jenis: 'sukses', teks: `Kelas "${nama}" ditambahkan.` })
+      await muatKelas()
+    } catch (err) {
+      setNotif({ jenis: 'gagal', teks: err.message })
+    } finally {
+      setMemprosesKelas(false)
+    }
+  }
+
+  const submitKelasDariForm = async () => {
+    const nama = kelasFormBaru.trim()
+    if (!nama) return
+    setMemprosesKelas(true)
+    setNotif(null)
+    try {
+      const baris = await tambahKelas(nama)
+      setKelasFormBaru('')
+      setForm((f) => ({ ...f, kelas: baris.nama }))
+      setNotif({ jenis: 'sukses', teks: `Kelas "${baris.nama}" ditambahkan dan dipilih.` })
+      await muatKelas()
+    } catch (err) {
+      setNotif({ jenis: 'gagal', teks: err.message })
+    } finally {
+      setMemprosesKelas(false)
+    }
+  }
+
+  const submitRenameKelas = async (k) => {
+    const namaBaru = editKelasNama.trim()
+    if (!namaBaru || namaBaru === k.nama) {
+      setEditKelasId(null)
+      return
+    }
+    setMemprosesKelas(true)
+    setNotif(null)
+    try {
+      await renameKelas(k, namaBaru)
+      setEditKelasId(null)
+      setNotif({ jenis: 'sukses', teks: `Kelas "${k.nama}" diganti menjadi "${namaBaru}". Siswa dan sesi draft ikut diperbarui.` })
+      await Promise.all([muatKelas(), muatSiswa()])
+    } catch (err) {
+      setNotif({ jenis: 'gagal', teks: err.message })
+    } finally {
+      setMemprosesKelas(false)
+    }
+  }
+
+  const submitHapusKelas = async (k) => {
+    if (!window.confirm(`Hapus kelas "${k.nama}"?`)) return
+    setMemprosesKelas(true)
+    setNotif(null)
+    try {
+      await hapusKelas(k)
+      setNotif({ jenis: 'sukses', teks: `Kelas "${k.nama}" dihapus.` })
+      await muatKelas()
+    } catch (err) {
+      setNotif({ jenis: 'gagal', teks: err.message })
+    } finally {
+      setMemprosesKelas(false)
+    }
+  }
+
+  const pindahKelas = async (s, kelasBaruNilai) => {
+    const tujuan = kelasBaruNilai || null
+    if (tujuan === (s.kelas || null)) return
+    const { error } = await supabase.from('profiles').update({ kelas: tujuan }).eq('id', s.id)
+    if (error) {
+      setNotif({ jenis: 'gagal', teks: error.message })
+      return
+    }
+    setNotif({ jenis: 'sukses', teks: `${s.username} dipindah ke kelas ${tujuan || '(tanpa kelas)'}.` })
+    await muatSiswa()
+  }
+
+  const grupSiswa = useMemo(() => {
+    const grup = daftarKelas.map((k) => ({ nama: k.nama, anggota: [] }))
+    const peta = new Map(grup.map((g) => [g.nama, g]))
+    const tanpa = []
+    for (const s of siswa) {
+      const g = s.kelas ? peta.get(s.kelas) : null
+      if (g) g.anggota.push(s)
+      else if (s.kelas) {
+        // Kelas warisan yang belum ada di daftar master.
+        const baru = { nama: s.kelas, anggota: [s] }
+        grup.push(baru)
+        peta.set(s.kelas, baru)
+      } else tanpa.push(s)
+    }
+    const hasilGrup = grup.filter((g) => g.anggota.length > 0)
+    if (tanpa.length) hasilGrup.push({ nama: 'Tanpa Kelas', anggota: tanpa })
+    return hasilGrup
+  }, [siswa, daftarKelas])
+
   const tambah = async (event) => {
     event.preventDefault()
+    if (form.kelas === '__baru__') {
+      setNotif({ jenis: 'gagal', teks: 'Simpan kelas barunya dulu lewat tombol "Simpan kelas", atau pilih kelas yang sudah ada.' })
+      return
+    }
+    if (!form.kelas) {
+      setNotif({ jenis: 'gagal', teks: 'Pilih kelas dulu.' })
+      return
+    }
     setMemproses(true)
     setNotif(null)
     try {
@@ -79,12 +206,35 @@ export default function AdminDashboard() {
         kelas: b.Kelas ?? b.kelas ?? '',
       }))
       if (!rows.length) throw new Error('File Excel tidak ada baris siswa.')
-      const { hasil } = await importSiswa(rows)
+
+      // Kelas wajib dan harus sudah terdaftar. Baris yang kelasnya kosong /
+      // belum terdaftar digagalkan per baris (dilaporkan per NIS), sisanya di-import.
+      const valid = []
+      const gagalKelas = []
+      for (const r of rows) {
+        const nisLabel = String(r.nis || '(NIS kosong)')
+        const cocok = cariKelas(daftarKelas, r.kelas)
+        if (!String(r.kelas ?? '').trim()) {
+          gagalKelas.push({ username: nisLabel, status: 'gagal', error: 'Kelas kosong' })
+        } else if (!cocok) {
+          gagalKelas.push({ username: nisLabel, status: 'gagal', error: `Kelas "${String(r.kelas).trim()}" belum terdaftar` })
+        } else {
+          valid.push({ ...r, kelas: cocok.nama })
+        }
+      }
+
+      let hasil = [...gagalKelas]
+      if (valid.length) {
+        const res = await importSiswa(valid)
+        hasil = [...(res.hasil ?? []), ...gagalKelas]
+      }
       const sukses = hasil.filter((h) => h.status === 'sukses').length
-      const gagal = hasil.length - sukses
+      const gagal = hasil.filter((h) => h.status === 'gagal')
+      const rincian = gagal.slice(0, 5).map((h) => `• ${h.username}: ${h.error ?? 'gagal'}`).join('\n')
+      const sisa = gagal.length > 5 ? `\n…dan ${gagal.length - 5} baris gagal lainnya.` : ''
       setNotif({
         jenis: sukses ? 'sukses' : 'gagal',
-        teks: `Import selesai: ${sukses} berhasil, ${gagal} gagal. Password awal: belajar.`,
+        teks: `Import selesai: ${sukses} berhasil, ${gagal.length} gagal.${rincian ? `\n${rincian}${sisa}` : ''}\nPassword awal: belajar.`,
       })
       await muatSiswa()
     } catch (err) {
@@ -136,7 +286,7 @@ export default function AdminDashboard() {
       /> */}
 
       {notif && (
-        <div className={`mb-5 rounded-xl px-4 py-3 text-xs font-semibold ${notif.jenis === 'sukses' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
+        <div className={`mb-5 whitespace-pre-line rounded-xl px-4 py-3 text-xs font-semibold ${notif.jenis === 'sukses' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
           {notif.teks}
         </div>
       )}
@@ -153,20 +303,44 @@ export default function AdminDashboard() {
                 Belum ada siswa. Tambah manual atau import Excel.
               </p>
             ) : (
-              <div className="mt-4 divide-y divide-slate-100">
-                {siswa.map((s) => (
-                  <div key={s.id} className="flex items-center gap-3 py-3">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-extrabold text-navy-900">{s.username}</p>
-                      <p className="truncate text-[11px] text-slate-500">{s.nama || '-'} · {s.kelas || '-'}</p>
+              <div className="mt-4 space-y-5">
+                {grupSiswa.map((g) => (
+                  <div key={g.nama}>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-xs font-extrabold uppercase tracking-wider text-navy-900">{g.nama}</h3>
+                      <Badge tone="biru">{g.anggota.length} siswa</Badge>
                     </div>
-                    <Badge tone={s.aktif ? 'hijau' : 'kuning'}>{s.aktif ? 'Aktif' : 'Nonaktif'}</Badge>
-                    <button onClick={() => ubahStatus(s)} className="rounded-lg bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-600">
-                      {s.aktif ? 'Nonaktifkan' : 'Aktifkan'}
-                    </button>
-                    <button onClick={() => hapus(s)} className="rounded-lg bg-rose-50 p-2 text-rose-600" aria-label={`Hapus ${s.username}`}>
-                      <Trash2 size={14} />
-                    </button>
+                    <div className="mt-2 divide-y divide-slate-100">
+                      {g.anggota.map((s) => (
+                        <div key={s.id} className="flex flex-wrap items-center gap-3 py-3">
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-xs font-extrabold text-navy-900">{s.username}</p>
+                            <p className="truncate text-[11px] text-slate-500">{s.nama || '-'}</p>
+                          </div>
+                          <select
+                            value={s.kelas ?? ''}
+                            onChange={(e) => void pindahKelas(s, e.target.value)}
+                            title="Pindah kelas"
+                            className="max-w-[150px] rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold text-slate-600 outline-none focus:border-brand-400"
+                          >
+                            <option value="">Tanpa kelas</option>
+                            {s.kelas && !daftarKelas.some((k) => k.nama === s.kelas) && (
+                              <option value={s.kelas}>{s.kelas}</option>
+                            )}
+                            {daftarKelas.map((k) => (
+                              <option key={k.id ?? k.nama} value={k.nama}>{k.nama}</option>
+                            ))}
+                          </select>
+                          <Badge tone={s.aktif ? 'hijau' : 'kuning'}>{s.aktif ? 'Aktif' : 'Nonaktif'}</Badge>
+                          <button onClick={() => ubahStatus(s)} className="rounded-lg bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-600">
+                            {s.aktif ? 'Nonaktifkan' : 'Aktifkan'}
+                          </button>
+                          <button onClick={() => hapus(s)} className="rounded-lg bg-rose-50 p-2 text-rose-600" aria-label={`Hapus ${s.username}`}>
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -174,6 +348,71 @@ export default function AdminDashboard() {
           </Card>
 
           <div className="space-y-5">
+            <Card className="p-5">
+              <h2 className="text-sm font-extrabold text-navy-900">Kelola Kelas</h2>
+              <form onSubmit={submitKelasBaru} className="mt-3 flex gap-2">
+                <input
+                  value={kelasBaru}
+                  onChange={(e) => setKelasBaru(e.target.value)}
+                  placeholder="Nama kelas baru, mis. XII RPL 1"
+                  className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-brand-400"
+                />
+                <button
+                  type="submit"
+                  disabled={memprosesKelas || !kelasBaru.trim()}
+                  className="inline-flex items-center gap-1 rounded-xl bg-brand-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60"
+                >
+                  <Plus size={13} /> Tambah
+                </button>
+              </form>
+              {daftarKelas.length === 0 ? (
+                <p className="mt-3 text-[11px] text-slate-500">Belum ada kelas. Tambahkan kelas pertama lewat form di atas — kelas wajib dipilih saat membuat akun siswa.</p>
+              ) : (
+                <div className="mt-3 divide-y divide-slate-100">
+                  {daftarKelas.map((k) => {
+                    const jml = siswa.filter((s) => s.kelas === k.nama).length
+                    if (editKelasId === k.id && k.id) {
+                      return (
+                        <form
+                          key={k.id ?? k.nama}
+                          onSubmit={(e) => { e.preventDefault(); void submitRenameKelas(k) }}
+                          className="flex items-center gap-2 py-2"
+                        >
+                          <input
+                            value={editKelasNama}
+                            onChange={(e) => setEditKelasNama(e.target.value)}
+                            className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-brand-400"
+                            autoFocus
+                          />
+                          <button type="submit" disabled={memprosesKelas} className="rounded-lg bg-brand-600 px-2 py-1 text-[10px] font-bold text-white disabled:opacity-60">Simpan</button>
+                          <button type="button" onClick={() => setEditKelasId(null)} className="rounded-lg bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-600">Batal</button>
+                        </form>
+                      )
+                    }
+                    return (
+                      <div key={k.id ?? k.nama} className="flex flex-wrap items-center gap-2 py-2">
+                        <p className="min-w-0 flex-1 truncate text-xs font-extrabold text-navy-900">{k.nama}</p>
+                        <Badge tone="biru">{jml} siswa</Badge>
+                        <button
+                          onClick={() => { setEditKelasId(k.id); setEditKelasNama(k.nama) }}
+                          className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-600"
+                        >
+                          <Pencil size={11} /> Ubah nama
+                        </button>
+                        <button
+                          onClick={() => void submitHapusKelas(k)}
+                          disabled={memprosesKelas}
+                          className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2 py-1 text-[10px] font-bold text-rose-600 disabled:opacity-60"
+                        >
+                          <Trash2 size={11} /> Hapus
+                        </button>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </Card>
+
             <Card className="p-5">
               <h2 className="text-sm font-extrabold text-navy-900">Tambah Siswa</h2>
               <form onSubmit={tambah} className="mt-4 space-y-3">
@@ -190,12 +429,41 @@ export default function AdminDashboard() {
                   placeholder="Nama siswa"
                   className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-brand-400"
                 />
-                <input
-                  value={form.kelas}
-                  onChange={(e) => setForm({ ...form, kelas: e.target.value })}
-                  placeholder="Kelas"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-brand-400"
-                />
+                <div>
+                  <select
+                    value={form.kelas}
+                    onChange={(e) => setForm({ ...form, kelas: e.target.value })}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-brand-400"
+                    required
+                  >
+                    <option value="" disabled>Pilih kelas</option>
+                    {daftarKelas.map((k) => (
+                      <option key={k.id ?? k.nama} value={k.nama}>{k.nama}</option>
+                    ))}
+                    <option value="__baru__">+ Tambah kelas baru…</option>
+                  </select>
+                  {form.kelas === '__baru__' && (
+                    <div className="mt-2 flex gap-2">
+                      <input
+                        value={kelasFormBaru}
+                        onChange={(e) => setKelasFormBaru(e.target.value)}
+                        placeholder="Nama kelas baru"
+                        className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-brand-400"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void submitKelasDariForm()}
+                        disabled={memprosesKelas || !kelasFormBaru.trim()}
+                        className="rounded-xl bg-slate-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-60"
+                      >
+                        Simpan kelas
+                      </button>
+                    </div>
+                  )}
+                  {daftarKelas.length === 0 && form.kelas !== '__baru__' && (
+                    <p className="mt-1 text-[10px] text-slate-400">Belum ada kelas — buat lewat Kelola Kelas atau pilihan “Tambah kelas baru”.</p>
+                  )}
+                </div>
                 <button
                   type="submit"
                   disabled={memproses}
@@ -212,7 +480,7 @@ export default function AdminDashboard() {
                 <h2 className="text-sm font-extrabold">Import Excel</h2>
               </div>
               <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-                Kolom: <b>NIS</b>, <b>Nama</b>, <b>Kelas</b>. NIS jadi username, password awal <b>belajar</b>.
+                Kolom: <b>NIS</b>, <b>Nama</b>, <b>Kelas</b>. NIS jadi username, password awal <b>belajar</b>. Kolom Kelas wajib dan harus sudah terdaftar di <b>Kelola Kelas</b>; baris dengan kelas kosong/belum terdaftar akan digagalkan dan dilaporkan per NIS.
               </p>
               <label className="mt-3 block cursor-pointer rounded-xl border-2 border-dashed border-emerald-200 bg-emerald-50 px-4 py-5 text-center text-xs font-bold text-emerald-700">
                 {memproses ? 'Memproses…' : 'Pilih file .xlsx'}

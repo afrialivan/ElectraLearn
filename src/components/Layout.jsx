@@ -28,7 +28,7 @@ const MENU_SISWA = [
   { to: '/materi', label: 'Materi', icon: BookOpen },
   { to: '/spektrum', label: 'Spektrum', icon: Radio },
   { to: '/simulasi', label: 'Simulasi', icon: SlidersHorizontal },
-  { to: '/latihan', label: 'Latihan Soal', icon: ClipboardList },
+  { to: '/latihan', label: 'Soal', icon: ClipboardList },
   { to: '/tanya-ai', label: 'Tanya AI', icon: Bot },
   { to: '/progress', label: 'Progress Belajar', icon: ChartNoAxesCombined },
 ]

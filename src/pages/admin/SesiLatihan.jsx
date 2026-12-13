@@ -5,6 +5,7 @@ import { Badge, Card, PageHeader, Tombol } from '../../components/ui'
 import FormSoal, { formKosongSoal, dariBarisSoal } from '../../components/FormSoal'
 import ImportSoal from '../../components/ImportSoal'
 import { hitungPoinMaks, soalDariSesi, urutkanSoal } from '../../lib/sesi'
+import { ambilDaftarKelas } from '../../lib/kelas'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../lib/authContext'
 
@@ -37,13 +38,12 @@ export default function SesiLatihanPage() {
     if (!supabase) { setMemuat(false); return }
     setMemuat(true)
     try {
-      const [sesiRes, profilRes] = await Promise.all([
+      const [sesiRes, daftarKelas] = await Promise.all([
         supabase.from('sesi_latihan').select('*').order('created_at', { ascending: false }),
-        supabase.from('profiles').select('kelas').eq('role', 'siswa').eq('aktif', true),
+        ambilDaftarKelas(),
       ])
       setSesiList(sesiRes.data ?? [])
-      const kelas = [...new Set((profilRes.data ?? []).map((p) => p.kelas).filter(Boolean))].sort()
-      setKelasOpsi(kelas)
+      setKelasOpsi((daftarKelas ?? []).map((k) => k.nama))
       if (sesiRes.error) setNotif({ jenis: 'gagal', teks: sesiRes.error.message })
     } catch (err) {
       setNotif({ jenis: 'gagal', teks: err.message })
