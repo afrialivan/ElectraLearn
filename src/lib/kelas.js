@@ -86,7 +86,7 @@ export async function renameKelas(baris, namaBaru) {
 
   const langkah = [
     () => supabase.from('kelas').update({ nama: bersih }).eq('id', baris.id),
-    () => supabase.from('profiles').update({ kelas: bersih }).eq('kelas', lama),
+    () => supabase.from('profiles').update({ kelas: bersih }).eq('kelas', lama).eq('role', 'siswa'),
     () => supabase.from('sesi_latihan').update({ kelas: bersih }).eq('kelas', lama).eq('status', 'draft'),
   ]
   for (const jalankan of langkah) {

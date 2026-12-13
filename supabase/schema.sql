@@ -98,7 +98,7 @@ grant select, insert, update, delete on public.profiles to service_role;
 grant select on public.materi to authenticated;
 grant insert, update, delete on public.materi to authenticated;
 
-grant select on public.profiles to authenticated;
+grant select, update on public.profiles to authenticated;
 
 grant select, insert, update, delete on public.progress to authenticated;
 

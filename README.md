@@ -131,6 +131,7 @@ supabase/
   soal-4pg-4essay.sql  8 soal awal saja (4×5 + 4×10 = 60)
   migrasi-sesi-latihan.sql  migrasi sesi + 8 soal untuk DB lama (hapus hasil tanpa sesi!)
   migrasi-kelas.sql  tabel master kelas untuk DB lama (isi otomatis dari data existing)
+  migrasi-izin-profiles.sql  grant update profiles untuk admin (pindah/ganti nama kelas)
   functions/   Edge Function admin-users, chat-ai
 ```
 
