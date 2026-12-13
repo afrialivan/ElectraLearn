@@ -170,9 +170,30 @@ create table if not exists public.ai_chat (
 );
 create index if not exists ai_chat_user_waktu_idx on public.ai_chat (user_id, created_at desc);
 
--- Satu baris per siswa. Admin menghapus baris ini untuk mereset jawaban.
+-- Sesi latihan: setiap sesi punya daftar soal sendiri.
+create table if not exists public.sesi_latihan (
+  id uuid primary key default gen_random_uuid(),
+  nama text not null,
+  kelas text,
+  status text not null default 'draft' check (status in ('draft', 'aktif', 'ditutup')),
+  soal jsonb not null default '[]'::jsonb,
+  poin_maks integer not null default 0,
+  dibuat_oleh uuid references auth.users on delete set null,
+  dimulai_pada timestamptz,
+  ditutup_pada timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists sesi_latihan_status_idx on public.sesi_latihan (status, dimulai_pada desc);
+-- Hanya satu sesi aktif pada satu waktu.
+create unique index if not exists sesi_latihan_satu_aktif_idx on public.sesi_latihan ((status)) where status = 'aktif';
+
+-- Satu baris per siswa per sesi.
 create table if not exists public.hasil_latihan (
-  user_id uuid primary key references auth.users on delete cascade,
+  user_id uuid not null references auth.users on delete cascade,
+  sesi_id uuid not null references public.sesi_latihan(id) on delete restrict,
+  kelas text,
+  soal_snapshot jsonb not null default '[]'::jsonb,
   jawaban_objektif jsonb not null default '{}'::jsonb,
   jawaban_essay jsonb not null default '{}'::jsonb,
   hasil_essay jsonb not null default '{}'::jsonb,
@@ -184,22 +205,49 @@ create table if not exists public.hasil_latihan (
   poin_didapat integer,
   poin_maks integer,
   rincian_poin jsonb not null default '{}'::jsonb,
-  dikumpulkan_pada timestamptz not null default now()
+  dikumpulkan_pada timestamptz not null default now(),
+  primary key (sesi_id, user_id)
 );
+alter table public.hasil_latihan add column if not exists sesi_id uuid;
+alter table public.hasil_latihan add column if not exists kelas text;
+alter table public.hasil_latihan add column if not exists soal_snapshot jsonb not null default '[]'::jsonb;
 alter table public.hasil_latihan add column if not exists poin_didapat integer;
 alter table public.hasil_latihan add column if not exists poin_maks integer;
 alter table public.hasil_latihan add column if not exists rincian_poin jsonb not null default '{}'::jsonb;
 
+-- Hasil lama tanpa sesi dihapus sesuai kebijakan sesi baru.
+delete from public.hasil_latihan where sesi_id is null;
+
+-- Pastikan foreign key sesi ada untuk database yang sudah berjalan.
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'hasil_latihan_sesi_id_fkey') then
+    alter table public.hasil_latihan
+      add constraint hasil_latihan_sesi_id_fkey
+      foreign key (sesi_id) references public.sesi_latihan(id) on delete restrict;
+  end if;
+end $$;
+
+alter table public.hasil_latihan alter column sesi_id set not null;
+alter table public.hasil_latihan drop constraint if exists hasil_latihan_pkey;
+alter table public.hasil_latihan add primary key (sesi_id, user_id);
+create index if not exists hasil_latihan_user_idx on public.hasil_latihan (user_id, dikumpulkan_pada desc);
+
 alter table public.ai_chat enable row level security;
+alter table public.sesi_latihan enable row level security;
 alter table public.hasil_latihan enable row level security;
 
 grant select, insert on public.ai_chat to authenticated;
+grant select, insert, update, delete on public.sesi_latihan to authenticated;
 grant select, insert, delete on public.hasil_latihan to authenticated;
 grant select, insert, update, delete on public.ai_chat to service_role;
+grant select, insert, update, delete on public.sesi_latihan to service_role;
 grant select, insert, update, delete on public.hasil_latihan to service_role;
 
 drop policy if exists "ai_chat_pemilik" on public.ai_chat;
 drop policy if exists "ai_chat_tulis" on public.ai_chat;
+drop policy if exists "sesi_baca" on public.sesi_latihan;
+drop policy if exists "sesi_kelola_admin" on public.sesi_latihan;
 drop policy if exists "hasil_baca" on public.hasil_latihan;
 drop policy if exists "hasil_kerjakan" on public.hasil_latihan;
 drop policy if exists "hasil_reset_admin" on public.hasil_latihan;
@@ -212,17 +260,62 @@ create policy "ai_chat_tulis" on public.ai_chat
 for insert to authenticated
 with check (user_id = auth.uid());
 
+create policy "sesi_baca" on public.sesi_latihan
+for select to authenticated
+using (
+  public.is_admin()
+  or kelas is null
+  or exists (
+    select 1 from public.profiles p
+    where p.id = auth.uid() and p.kelas = sesi_latihan.kelas
+  )
+);
+
+create policy "sesi_kelola_admin" on public.sesi_latihan
+for all to authenticated
+using (public.is_admin()) with check (public.is_admin());
+
 create policy "hasil_baca" on public.hasil_latihan
 for select to authenticated
 using (user_id = auth.uid() or public.is_admin());
 
 create policy "hasil_kerjakan" on public.hasil_latihan
 for insert to authenticated
-with check (user_id = auth.uid());
+with check (
+  user_id = auth.uid()
+  and exists (
+    select 1 from public.sesi_latihan s
+    join public.profiles p on p.id = auth.uid()
+    where s.id = sesi_id
+      and s.status = 'aktif'
+      and (s.kelas is null or s.kelas = p.kelas)
+  )
+);
 
 create policy "hasil_reset_admin" on public.hasil_latihan
 for delete to authenticated
 using (public.is_admin());
+
+create or replace function public.jaga_soal_sesi()
+returns trigger
+language plpgsql
+as $$
+begin
+  if old.status <> 'draft' and (
+    new.soal is distinct from old.soal
+    or new.kelas is distinct from old.kelas
+    or new.poin_maks is distinct from old.poin_maks
+  ) then
+    raise exception 'Soal dan kelas sesi yang sudah dimulai tidak dapat diubah.';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists jaga_soal_sesi on public.sesi_latihan;
+create trigger jaga_soal_sesi
+before update on public.sesi_latihan
+for each row execute function public.jaga_soal_sesi();
 
 -- Setelah membuat user admin@electralearn.local di Authentication -> Users,
 -- jalankan baris ini sekali:

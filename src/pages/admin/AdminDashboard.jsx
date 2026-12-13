@@ -8,12 +8,14 @@ import { supabase } from '../../lib/supabase'
 import { Badge, Card, PageHeader } from '../../components/ui'
 import KelolaMateri from '../KelolaMateri'
 import KelolaSoal from './KelolaSoal'
+import SesiLatihan from './SesiLatihan'
 import HasilLatihan from './HasilLatihan'
 
 const TAB = [
   { id: 'siswa', label: 'Siswa' },
   { id: 'materi', label: 'Materi' },
-  { id: 'soal', label: 'Soal' },
+  { id: 'soal', label: 'Bank Soal' },
+  { id: 'sesi', label: 'Sesi' },
   { id: 'hasil', label: 'Hasil' },
   { id: 'pengaturan', label: 'Pengaturan' },
 ]
@@ -224,6 +226,8 @@ export default function AdminDashboard() {
       {tab === 'materi' && <KelolaMateri />}
 
       {tab === 'soal' && <KelolaSoal />}
+
+      {tab === 'sesi' && <SesiLatihan />}
 
       {tab === 'hasil' && <HasilLatihan />}
 

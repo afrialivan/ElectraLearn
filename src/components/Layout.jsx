@@ -14,6 +14,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Play,
   Radio,
   SlidersHorizontal,
   Users,
@@ -35,7 +36,8 @@ const MENU_SISWA = [
 const MENU_ADMIN = [
   { to: '/admin', label: 'Siswa', icon: Users, tab: 'siswa' },
   { to: '/admin?tab=materi', label: 'Materi', icon: BookOpen, tab: 'materi' },
-  { to: '/admin?tab=soal', label: 'Soal', icon: ClipboardList, tab: 'soal' },
+  { to: '/admin?tab=soal', label: 'Bank Soal', icon: ClipboardList, tab: 'soal' },
+  { to: '/admin?tab=sesi', label: 'Sesi', icon: Play, tab: 'sesi' },
   { to: '/admin?tab=hasil', label: 'Hasil', icon: ChartNoAxesCombined, tab: 'hasil' },
   { to: '/admin?tab=pengaturan', label: 'Pengaturan', icon: KeyRound, tab: 'pengaturan' },
 ]

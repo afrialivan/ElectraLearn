@@ -18,9 +18,13 @@ VITE_CLOUDINARY_CLOUD_NAME=<cloud-name>
 VITE_CLOUDINARY_UPLOAD_PRESET=<unsigned-preset>
 ```
 
-Jalankan `supabase/schema.sql` lalu `supabase/seed.sql` di Supabase Dashboard → SQL Editor. Schema membuat tabel `materi`, `progress`, `profiles`, `soal`, `spektrum`, `ai_chat`, dan `hasil_latihan`; seed mengisi 8 materi, 10 soal, dan 7 wilayah spektrum. Keduanya aman dijalankan ulang. Kalau database sudah pernah dibuat, jalankan ulang `schema.sql` untuk menambah tabel riwayat AI, hasil latihan, dan kolom editor materi:
+Jalankan `supabase/schema.sql` lalu `supabase/seed.sql` di Supabase Dashboard → SQL Editor. Schema membuat tabel `materi`, `progress`, `profiles`, `soal`, `spektrum`, `ai_chat`, `sesi_latihan`, dan `hasil_latihan`; seed mengisi 8 materi, **8 soal awal (4 PG @5 poin + 4 essay @10 poin = 60 poin)**, dan 7 wilayah spektrum. Keduanya aman dijalankan ulang. Kalau database sudah pernah dibuat **sebelum ada sesi latihan**, ada dua cara:
+
+1. Jalankan ulang `schema.sql` (file sudah mengandung migrasi sesi: tabel `sesi_latihan`, kolom `sesi_id`/`kelas`/`soal_snapshot` pada `hasil_latihan`, composite PK `(sesi_id, user_id)`, RLS, dan trigger pengunci soal sesi).
+2. Atau jalankan `supabase/migrasi-sesi-latihan.sql` di SQL Editor — file satu jalan yang berisi migrasi sesi **dan** 8 soal awal. **Peringatan:** hasil latihan lama tanpa `sesi_id` akan dihapus (sesuai kebijakan sesi baru; jawaban lama sudah tidak terikat sesi).
 
 ```sql
+-- Migrasi lama (sudah tercakup di schema.sql / migrasi-sesi-latihan.sql):
 alter table public.materi add column if not exists konten_html text;
 alter table public.hasil_latihan add column if not exists poin_didapat integer;
 alter table public.hasil_latihan add column if not exists poin_maks integer;
@@ -83,10 +87,10 @@ npm run preview
 | `/login` | Masuk (username = NIS untuk siswa) |
 | `/dashboard` | Dashboard murid |
 | `/materi` | Submateri bertahap, urutan bisa diatur dari dashboard admin |
-| `/admin` | Dashboard admin: siswa, materi, soal, hasil latihan, password admin |
+| `/admin` | Dashboard admin: siswa, materi, bank soal, sesi latihan, hasil latihan, password admin |
 | `/spektrum` | Spektrum elektromagnetik interaktif |
 | `/simulasi` | Simulasi slider frekuensi + visualisasi gelombang |
-| `/latihan` | Soal objektif & essay, satu kali pengumpulan, feedback muncul setelah dikumpulkan |
+| `/latihan` | Ujian dari sesi aktif (polling 5 detik): menunggu guru mulai, lalu mengerjakan PG & essay sekali per sesi |
 | `/tanya-ai` | Chat tutor AI dengan riwayat per akun |
 | `/progress` | Progress belajar |
 
@@ -103,23 +107,27 @@ Admin hanya bisa mengakses `/admin`. Siswa tidak bisa mengakses `/admin` dan dia
 - **Gambar utuh & format asli:** gambar diunggah ke **Cloudinary** tanpa kompresi, tanpa pengecilan resolusi, dan tanpa konversi format (JPG/PNG/WebP/GIF/AVIF/SVG tetap apa adanya, termasuk transparansi & animasi). Batas 15 MB per file. Alamat gambar disimpan di dalam HTML materi di Supabase. Gambar inline tampil responsif di halaman Materi.
 - **Progress persisten:** materi yang dibaca, simulasi yang dipakai, jumlah soal, skor, dan riwayat aktivitas disimpan di tabel Supabase `progress` per akun. Penyebut materi mengikuti jumlah materi yang ada.
 - **Riwayat AI per akun:** setiap tanya jawab yang berhasil disimpan ke tabel `ai_chat` dan dimuat lagi saat siswa membuka chat. Mode pratinjau admin tidak menyimpan riwayat.
-- **Latihan satu kali dengan poin per soal:** guru menentukan poin untuk setiap soal — PG memakai **poin jika benar**, essay memakai **poin maksimal** dan skor AI dikonversi ke poin tersebut. Skor akhir disimpan sebagai total poin mentah, misalnya `42/50`, beserta rincian poin tiap soal. Jawaban dan hasil disimpan di `hasil_latihan` dengan `user_id` sebagai kunci utama. Siswa tidak bisa mengirim ulang; admin bisa melihat skor akhir, jawaban siswa, kunci jawaban, rincian poin, dan mereset hasil siswa dari tab **Hasil**.
-- **Akun & dashboard admin:** admin membuat akun siswa satu per satu atau lewat import Excel (kolom `NIS`, `Nama`, `Kelas`). Username siswa = NIS, password awal = `belajar`, dan akun hanya bisa login setelah dibuat admin. Admin juga mengelola materi, soal, hasil latihan, dan password admin. Di tab Soal, admin bisa mengatur urutan soal dengan tombol Naik/Turun, mengaktifkan/menonaktifkan soal, memilih jawaban benar lewat radio, menentukan poin soal, serta mengisi pertanyaan dan jawaban ideal untuk essay. Kata kunci penilaian dibuat otomatis, jadi tidak perlu diisi manual.
+- **Sesi latihan (guru memulai ujian):** guru membuat **draft** sesi di tab **Sesi**, menyusun soal sesi (tulis baru, atau impor dari **Bank Soal** / sesi lain dengan mode ganti-semua / tambah-semua / pilih-sebagian), lalu menekan **Mulai Sesi**. Hanya **satu sesi aktif** dalam satu waktu; sesi bisa untuk **semua kelas** atau **kelas tertentu**. Halaman siswa `/latihan` melakukan polling tiap 5 detik: sebelum guru mulai tampil layar tunggu, setelah aktif soal sesi muncul, dan setelah ditutup siswa yang belum mengumpulkan tidak bisa mengirim lagi (RLS menolak insert jika sesi bukan `aktif`). Soal hasil impor dari sesi lain mendapat ID baru agar tidak bentrok; soal dan kelas dikunci setelah draft (trigger DB). Menutup sesi menampilkan berapa siswa belum mengumpulkan.
+- **Latihan satu kali per sesi dengan poin per soal:** guru menentukan poin untuk setiap soal — PG memakai **poin jika benar**, essay memakai **poin maksimal** dan skor AI dikonversi ke poin tersebut. Skor akhir disimpan sebagai total poin mentah, misalnya `42/50`, beserta rincian poin tiap soal dan `soal_snapshot` (salinan soal saat siswa mengumpulkan agar detail tetap benar walau bank berubah). Jawaban disimpan di `hasil_latihan` per `(sesi_id, user_id)`. Siswa tidak bisa mengirim ulang sesi yang sama; admin bisa melihat hasil per sesi dan per kelas (selector sesi + filter kelas), jawaban siswa, kunci jawaban, rincian poin, dan mereset hasil siswa hanya untuk sesi tersebut dari tab **Hasil**.
+- **Akun & dashboard admin:** admin membuat akun siswa satu per satu atau lewat import Excel (kolom `NIS`, `Nama`, `Kelas`). Username siswa = NIS, password awal = `belajar`, dan akun hanya bisa login setelah dibuat admin. Admin juga mengelola materi, bank soal, sesi latihan, hasil latihan, dan password admin. Di tab **Bank Soal**, admin bisa mengatur urutan soal dengan tombol Naik/Turun, mengaktifkan/menonaktifkan soal, memilih jawaban benar lewat radio, menentukan poin soal, serta mengisi pertanyaan dan jawaban ideal untuk essay. Kata kunci penilaian dibuat otomatis, jadi tidak perlu diisi manual. Tab **Sesi** memakai form soal yang sama untuk soal yang langsung ditulis ke sesi.
 
 ## Struktur singkat
 
 ```
 src/
-  lib/         physics.js, ai.js, penilaian.js, gambar.js, gambarDB.js, materiHtml.js, supabase.js, soal.js, spektrum.js, pengetahuan.js, cloudinary.js, authContext.jsx, materiContext.jsx, progress.jsx, migrasiLokal.js
-  components/  Layout, ui, WaveViz, AiChat, GambarMateri, EditorMateri
-  pages/       halaman aplikasi + admin
+  lib/         physics.js, ai.js, penilaian.js, sesi.js, gambar.js, gambarDB.js, materiHtml.js, supabase.js, soal.js, spektrum.js, pengetahuan.js, cloudinary.js, authContext.jsx, materiContext.jsx, progress.jsx, migrasiLokal.js
+  components/  Layout, ui, WaveViz, AiChat, GambarMateri, EditorMateri, FormSoal, ImportSoal
+  pages/       halaman aplikasi + admin (KelolaSoal = Bank Soal, SesiLatihan, HasilLatihan)
 
 scripts/
   uji-ai.mjs   uji deterministik jawaban AI
+  uji-nilai.mjs uji perhitungan poin per soal
 
 supabase/
-  schema.sql   tabel, RLS, grant
-  seed.sql     isi awal materi, soal, spektrum
+  schema.sql   tabel, RLS, grant (termasuk migrasi sesi untuk DB lama)
+  seed.sql     isi awal materi, 8 soal awal, spektrum
+  soal-4pg-4essay.sql  8 soal awal saja (4×5 + 4×10 = 60)
+  migrasi-sesi-latihan.sql  migrasi sesi + 8 soal untuk DB lama (hapus hasil tanpa sesi!)
   functions/   Edge Function admin-users, chat-ai
 ```
 
