@@ -180,25 +180,31 @@ export default function SesiLatihanPage() {
     await updateSoalSesi(soalHasil)
   }
 
-  const mulaiSesi = async () => {
-    if (!editId || !sesiEdit) return
-    if (!soalDariSesi(sesiEdit).length) {
-      setNotif({ jenis: 'gagal', teks: 'Tambahkan minimal satu soal dulu.' })
+  const mulaiSesiTarget = async (target) => {
+    if (!target) return
+    const soalTarget = soalDariSesi(target)
+    if (!soalTarget.length) {
+      setNotif({ jenis: 'gagal', teks: `Sesi "${target.nama}" belum punya soal. Tambahkan soal dulu.` })
+      pilihDraft(target)
       return
     }
-    if (aktif && aktif.id !== editId) {
-      const { error } = await supabase.from('sesi_latihan').update({ status: 'ditutup', ditutup_pada: new Date().toISOString() }).eq('id', aktif.id)
-      if (error) { setNotif({ jenis: 'gagal', teks: error.message }); return }
+    if (aktif && aktif.id !== target.id) {
+      if (!window.confirm(`Sesi aktif "${aktif.nama}" akan ditutup. Mulai sesi "${target.nama}"?`)) return
     }
     setMemproses(true)
     setNotif(null)
     try {
+      if (aktif && aktif.id !== target.id) {
+        const { error: errTutup } = await supabase.from('sesi_latihan').update({ status: 'ditutup', ditutup_pada: new Date().toISOString() }).eq('id', aktif.id)
+        if (errTutup) throw errTutup
+      }
       const { error } = await supabase
         .from('sesi_latihan')
-        .update({ status: 'aktif', dimulai_pada: new Date().toISOString(), ditutup_pada: null, poin_maks: hitungPoinMaks(soalDariSesi(sesiEdit)), updated_at: new Date().toISOString() })
-        .eq('id', editId)
+        .update({ status: 'aktif', dimulai_pada: new Date().toISOString(), ditutup_pada: null, poin_maks: hitungPoinMaks(soalTarget), updated_at: new Date().toISOString() })
+        .eq('id', target.id)
       if (error) throw error
-      setNotif({ jenis: 'sukses', teks: `Sesi "${sesiEdit.nama}" dimulai.` })
+      setNotif({ jenis: 'sukses', teks: `Sesi "${target.nama}" dimulai.` })
+      if (editId === target.id) setEditId(null)
       await muat()
     } catch (err) {
       setNotif({ jenis: 'gagal', teks: err.message })
@@ -206,6 +212,8 @@ export default function SesiLatihanPage() {
       setMemproses(false)
     }
   }
+
+  const mulaiSesi = () => mulaiSesiTarget(sesiEdit)
 
   const hitungBelumKumpul = async (target) => {
     if (!supabase || !target) return { total: 0, sudah: 0, belum: 0 }
@@ -367,9 +375,16 @@ export default function SesiLatihanPage() {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h2 className="text-sm font-extrabold text-navy-900">Edit Draft: {sesiEdit.nama}</h2>
-                  <p className="mt-0.5 text-[11px] text-slate-500">Soal bisa diubah hanya saat draft. Setelah sesi dimulai, soal dikunci.</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">Soal bisa diubah hanya saat draft. Setelah sesi dimulai, soal dikunci dan siswa kelas target langsung bisa melihat soal.</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
+                  <button
+                    onClick={() => void mulaiSesi()}
+                    disabled={memproses || soalEditBaru.length === 0}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-[11px] font-bold text-white disabled:opacity-60"
+                  >
+                    <Play size={13} /> Mulai Sesi ({poinEdit} poin)
+                  </button>
                   <button onClick={() => setImportOpen(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-3 py-2 text-[11px] font-bold text-slate-600">
                     <Copy size={13} /> Impor <span aria-hidden="true">→</span>
                   </button>
@@ -442,16 +457,6 @@ export default function SesiLatihanPage() {
                   </div>
                 )}
 
-                <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
-                  <button
-                    onClick={() => void mulaiSesi()}
-                    disabled={memproses || soalEditBaru.length === 0}
-                    className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"
-                  >
-                    <Play size={16} /> Mulai Sesi ({poinEdit} poin)
-                  </button>
-                  <p className="text-[11px] text-slate-500">Siswa kelas target bisa melihat soal begitu sesi aktif.</p>
-                </div>
               </div>
             </Card>
           )}
@@ -470,6 +475,9 @@ export default function SesiLatihanPage() {
                       <p className="truncate text-[11px] text-slate-500">{sesi.kelas ? `Kelas ${sesi.kelas}` : 'Semua kelas'} · {soalDariSesi(sesi).length} soal · {sesi.poin_maks} poin</p>
                     </div>
                     {statusBadge(sesi)}
+                    <button onClick={() => void mulaiSesiTarget(sesi)} disabled={memproses} className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-700 disabled:opacity-60">
+                      <Play size={11} /> Mulai
+                    </button>
                     <button onClick={() => pilihDraft(sesi)} className="inline-flex items-center gap-1 rounded-lg bg-brand-50 px-2 py-1 text-[10px] font-bold text-brand-700">
                       <Pencil size={11} /> Edit
                     </button>
