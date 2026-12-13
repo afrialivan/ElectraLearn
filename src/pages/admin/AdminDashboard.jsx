@@ -29,6 +29,7 @@ export default function AdminDashboard() {
   const { profil, changePassword } = useAuth()
   const [siswa, setSiswa] = useState([])
   const [daftarKelas, setDaftarKelas] = useState([])
+  const [filterKelas, setFilterKelas] = useState('semua')
   const [kelasBaru, setKelasBaru] = useState('')
   const [kelasFormBaru, setKelasFormBaru] = useState('')
   const [editKelasId, setEditKelasId] = useState(null)
@@ -146,11 +147,22 @@ export default function AdminDashboard() {
     await muatSiswa()
   }
 
+  const opsiFilterKelas = useMemo(() => {
+    const nama = daftarKelas.map((k) => k.nama)
+    const ekstra = [...new Set(siswa.map((s) => s.kelas).filter(Boolean))]
+      .filter((n) => !nama.includes(n))
+      .sort()
+    return [...nama, ...ekstra]
+  }, [daftarKelas, siswa])
+
+  const nilaiFilter = opsiFilterKelas.includes(filterKelas) ? filterKelas : 'semua'
+
   const grupSiswa = useMemo(() => {
+    const sumber = nilaiFilter === 'semua' ? siswa : siswa.filter((s) => s.kelas === nilaiFilter)
     const grup = daftarKelas.map((k) => ({ nama: k.nama, anggota: [] }))
     const peta = new Map(grup.map((g) => [g.nama, g]))
     const tanpa = []
-    for (const s of siswa) {
+    for (const s of sumber) {
       const g = s.kelas ? peta.get(s.kelas) : null
       if (g) g.anggota.push(s)
       else if (s.kelas) {
@@ -163,7 +175,7 @@ export default function AdminDashboard() {
     const hasilGrup = grup.filter((g) => g.anggota.length > 0)
     if (tanpa.length) hasilGrup.push({ nama: 'Tanpa Kelas', anggota: tanpa })
     return hasilGrup
-  }, [siswa, daftarKelas])
+  }, [siswa, daftarKelas, nilaiFilter])
 
   const tambah = async (event) => {
     event.preventDefault()
@@ -294,13 +306,28 @@ export default function AdminDashboard() {
       {tab === 'siswa' && (
         <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
           <Card className="p-5">
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-sm font-extrabold text-navy-900">Daftar Siswa</h2>
-              <Badge tone="biru">{siswa.length} akun</Badge>
+              <div className="flex items-center gap-2">
+                <select
+                  value={nilaiFilter}
+                  onChange={(e) => setFilterKelas(e.target.value)}
+                  title="Filter per kelas"
+                  className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-bold text-slate-600 outline-none focus:border-brand-400"
+                >
+                  <option value="semua">Semua Kelas</option>
+                  {opsiFilterKelas.map((n) => (
+                    <option key={n} value={n}>{n}</option>
+                  ))}
+                </select>
+                <Badge tone="biru">{siswa.length} akun</Badge>
+              </div>
             </div>
-            {siswa.length === 0 ? (
+            {grupSiswa.length === 0 ? (
               <p className="mt-4 rounded-xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500">
-                Belum ada siswa. Tambah manual atau import Excel.
+                {siswa.length === 0
+                  ? 'Belum ada siswa. Tambah manual atau import Excel.'
+                  : `Tidak ada siswa di kelas "${nilaiFilter}".`}
               </p>
             ) : (
               <div className="mt-4 space-y-5">
