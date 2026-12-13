@@ -24,6 +24,7 @@ const formKosong = {
   pertanyaan: '',
   pilihan: ['', '', '', ''],
   jawaban: 0,
+  poin: 1,
   pembahasan: '',
   topik: '',
   contohJawaban: '',
@@ -39,6 +40,7 @@ function dariBaris(baris) {
     pertanyaan: d.pertanyaan ?? '',
     pilihan,
     jawaban: Number(d.jawaban ?? 0),
+    poin: Number(d.poin) > 0 ? Math.round(Number(d.poin)) : 1,
     pembahasan: d.pembahasan ?? '',
     topik: d.topik ?? '',
     contohJawaban: d.contohJawaban || d.konsep || '',
@@ -109,6 +111,8 @@ export default function KelolaSoal() {
   const validasi = () => {
     const err = {}
     if (!form.pertanyaan.trim()) err.pertanyaan = 'Pertanyaan wajib diisi.'
+    const poin = Number(form.poin)
+    if (!Number.isInteger(poin) || poin < 1) err.poin = 'Poin harus bilangan bulat minimal 1.'
 
     if (form.jenis === 'objektif') {
       if (form.pilihan.length < 2) err.pilihan = 'Minimal dua pilihan jawaban.'
@@ -140,6 +144,7 @@ export default function KelolaSoal() {
     setMemproses(true)
     try {
       const id = form.id || `soal-${Date.now()}`
+      const poin = Math.max(1, Math.round(Number(form.poin) || 1))
       const data = form.jenis === 'objektif'
         ? {
             id,
@@ -147,6 +152,7 @@ export default function KelolaSoal() {
             pertanyaan: form.pertanyaan.trim(),
             pilihan: form.pilihan.map((p) => p.trim()),
             jawaban: Number(form.jawaban),
+            poin,
             pembahasan: form.pembahasan.trim(),
           }
         : (() => {
@@ -156,6 +162,7 @@ export default function KelolaSoal() {
               tipe: 'essay',
               topik: form.topik.trim(),
               pertanyaan: form.pertanyaan.trim(),
+              poin,
               kataKunci: buatRubrikOtomatis(jawabanIdeal),
               rubrikOtomatis: true,
               konsep: jawabanIdeal,
@@ -249,6 +256,10 @@ export default function KelolaSoal() {
     }
   }
 
+  const totalPoinAktif = daftar
+    .filter((baris) => baris.aktif)
+    .reduce((total, baris) => total + (Number(baris.data?.poin) > 0 ? Math.round(Number(baris.data.poin)) : 1), 0)
+
   return (
     <div className="space-y-5">
       {notif && (
@@ -300,6 +311,25 @@ export default function KelolaSoal() {
                 className={`mt-1.5 w-full ${KELAS_INPUT}`}
               />
               <PesanError>{errors.pertanyaan}</PesanError>
+            </div>
+
+            <div>
+              <label className={KELAS_LABEL} htmlFor="poin">
+                {form.jenis === 'objektif' ? 'Poin jika benar' : 'Poin maksimal'}
+              </label>
+              <input
+                id="poin"
+                type="number"
+                min="1"
+                step="1"
+                value={form.poin}
+                onChange={(e) => ubah('poin', e.target.value)}
+                className={`mt-1.5 w-32 ${KELAS_INPUT}`}
+              />
+              <PesanError>{errors.poin}</PesanError>
+              <p className="mt-1 text-[10px] text-slate-400">
+                Skor akhir siswa dihitung dari total poin yang didapat.
+              </p>
             </div>
 
             {form.jenis === 'objektif' ? (
@@ -424,7 +454,7 @@ export default function KelolaSoal() {
         <Card className="overflow-hidden">
           <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
             <h2 className="text-sm font-extrabold text-navy-900">Daftar Soal</h2>
-            <Badge tone="biru">{daftar.length} soal</Badge>
+            <Badge tone="biru">{daftar.length} soal · {totalPoinAktif} poin aktif</Badge>
           </div>
           {daftar.length === 0 ? (
             <p className="p-6 text-center text-xs text-slate-500">Belum ada soal di database.</p>
@@ -439,6 +469,9 @@ export default function KelolaSoal() {
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Badge tone={baris.jenis === 'essay' ? 'ungu' : 'biru'}>{baris.jenis}</Badge>
                       <Badge tone={baris.aktif ? 'hijau' : 'abu'}>{baris.aktif ? 'Aktif' : 'Nonaktif'}</Badge>
+                      <Badge tone="kuning">
+                        {Number(baris.data?.poin) > 0 ? Math.round(Number(baris.data.poin)) : 1} poin
+                      </Badge>
                       {baris.jenis === 'essay' && baris.data?.topik && (
                         <span className="text-[10px] text-slate-400">{baris.data.topik}</span>
                       )}

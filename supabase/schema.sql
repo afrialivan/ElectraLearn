@@ -181,8 +181,14 @@ create table if not exists public.hasil_latihan (
   nilai_objektif integer not null default 0,
   nilai_essay integer,
   nilai_akhir integer,
+  poin_didapat integer,
+  poin_maks integer,
+  rincian_poin jsonb not null default '{}'::jsonb,
   dikumpulkan_pada timestamptz not null default now()
 );
+alter table public.hasil_latihan add column if not exists poin_didapat integer;
+alter table public.hasil_latihan add column if not exists poin_maks integer;
+alter table public.hasil_latihan add column if not exists rincian_poin jsonb not null default '{}'::jsonb;
 
 alter table public.ai_chat enable row level security;
 alter table public.hasil_latihan enable row level security;

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Eye, RefreshCw, RotateCcw, X } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
+import { hitungPenilaian, labelSkorAkhir } from '../../lib/penilaian'
 import { Badge, Card } from '../../components/ui'
 
 function waktu(iso) {
@@ -12,13 +13,6 @@ function waktu(iso) {
     hour: '2-digit',
     minute: '2-digit',
   })
-}
-
-function toneNilai(nilai) {
-  if (nilai == null) return 'abu'
-  if (nilai >= 75) return 'hijau'
-  if (nilai >= 50) return 'kuning'
-  return 'merah'
 }
 
 function labelPilihan(soal, indeks) {
@@ -65,32 +59,72 @@ export default function HasilLatihan() {
     [siswa, hasilMap],
   )
   const sudah = daftar.filter((s) => s.hasil).length
-  const rata = sudah
-    ? Math.round(daftar.reduce((total, s) => total + (s.hasil?.nilai_akhir ?? 0), 0) / sudah)
-    : 0
+
+  const hasilAda = daftar.filter((s) => s.hasil)
+  const hasilPoin = hasilAda.filter((s) => s.hasil.poin_maks != null)
+  const hasilLama = hasilAda.filter((s) => s.hasil.poin_maks == null)
+  const semuaPoin = hasilAda.length > 0 && hasilPoin.length === hasilAda.length
+  const semuaLama = hasilAda.length > 0 && hasilLama.length === hasilAda.length
+  const rataPoin = semuaPoin
+    ? Math.round(
+        (hasilPoin.reduce((total, s) => total + (Number(s.hasil.poin_didapat) || 0), 0) / hasilPoin.length) * 10,
+      ) / 10
+    : null
+  const poinMaksSama = semuaPoin && hasilPoin.every(
+    (s) => Number(s.hasil.poin_maks) === Number(hasilPoin[0].hasil.poin_maks),
+  )
+    ? Number(hasilPoin[0].hasil.poin_maks)
+    : null
+  const rataLama = semuaLama
+    ? Math.round(hasilLama.reduce((total, s) => total + (Number(s.hasil.nilai_akhir) || 0), 0) / hasilLama.length)
+    : null
 
   const bukaDetail = (s) => {
     if (!s.hasil) return
-    const objektif = soal
+
+    const soalObjektif = soal
       .filter((baris) => baris.jenis === 'objektif')
-      .map((baris) => {
-        const data = baris.data ?? {}
-        const dipilih = s.hasil.jawaban_objektif?.[baris.id]
-        return {
-          ...data,
-          id: baris.id,
-          dipilih,
-          benar: dipilih === data.jawaban,
-        }
-      })
-    const essay = soal
+      .map((baris) => ({ ...(baris.data ?? {}), id: baris.id }))
+    const soalEssay = soal
       .filter((baris) => baris.jenis === 'essay')
-      .map((baris) => ({
-        ...(baris.data ?? {}),
-        id: baris.id,
-        jawaban: s.hasil.jawaban_essay?.[baris.id] ?? '',
-        hasil: s.hasil.hasil_essay?.[baris.id] ?? null,
-      }))
+      .map((baris) => ({ ...(baris.data ?? {}), id: baris.id }))
+
+    const penilaian = hitungPenilaian({
+      soalObjektif,
+      soalEssay,
+      jawabanObjektif: s.hasil.jawaban_objektif ?? {},
+      hasilEssay: s.hasil.hasil_essay ?? {},
+    })
+    const punyaPoin = s.hasil.poin_maks != null
+    const rincian = punyaPoin
+      ? (s.hasil.rincian_poin && (s.hasil.rincian_poin.objektif || s.hasil.rincian_poin.essay)
+          ? s.hasil.rincian_poin
+          : penilaian.rincian)
+      : null
+
+    const objektif = soalObjektif.map((data) => {
+      const dipilih = s.hasil.jawaban_objektif?.[data.id]
+      const r = rincian?.objektif?.[data.id]
+      return {
+        ...data,
+        dipilih,
+        benar: dipilih !== undefined && dipilih !== null && Number(dipilih) === Number(data.jawaban),
+        poin: r?.poin ?? null,
+        didapat: r?.didapat ?? null,
+      }
+    })
+
+    const essay = soalEssay.map((data) => {
+      const r = rincian?.essay?.[data.id]
+      return {
+        ...data,
+        jawaban: s.hasil.jawaban_essay?.[data.id] ?? '',
+        hasil: s.hasil.hasil_essay?.[data.id] ?? null,
+        poin: r?.poin ?? null,
+        didapat: r?.didapat ?? null,
+      }
+    })
+
     setDetail({ siswa: s, hasil: s.hasil, objektif, essay })
   }
 
@@ -125,17 +159,27 @@ export default function HasilLatihan() {
           <p className="mt-1 text-2xl font-extrabold text-brand-600">{sudah}</p>
         </Card>
         <Card className="p-4">
-          <p className="text-xs font-semibold text-slate-500">Rata-rata nilai akhir</p>
-          <p className="mt-1 text-2xl font-extrabold text-navy-900">{rata}</p>
-          <p className="mt-1 text-[10px] text-slate-400">Skala 0–100</p>
+          <p className="text-xs font-semibold text-slate-500">Rata-rata skor akhir</p>
+          <p className="mt-1 text-2xl font-extrabold text-navy-900">
+            {rataPoin != null
+              ? `${rataPoin}${poinMaksSama != null ? `/${poinMaksSama}` : ''}`
+              : rataLama != null
+                ? rataLama
+                : '—'}
+          </p>
+          <p className="mt-1 text-[10px] text-slate-400">
+            {rataLama != null ? 'Data lama (0–100)' : 'Total poin mentah'}
+          </p>
         </Card>
       </div>
 
       <Card className="p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-extrabold text-navy-900">Hasil Latihan Siswa</h2>
-            <p className="mt-0.5 text-[11px] text-slate-500">Lihat jawaban dan reset agar siswa bisa mengerjakan ulang.</p>
+            <h2 className="text-sm font-extrabold text-navy-900">Skor Akhir Siswa</h2>
+            <p className="mt-0.5 text-[11px] text-slate-500">
+              Lihat skor akhir, jawaban siswa, dan kunci jawaban. Reset agar siswa bisa mengerjakan ulang.
+            </p>
           </div>
           <button onClick={muat} className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-3 py-2 text-[11px] font-bold text-slate-600">
             <RefreshCw size={13} /> Muat ulang
@@ -156,11 +200,9 @@ export default function HasilLatihan() {
                 </div>
                 <Badge tone={s.hasil ? 'hijau' : 'abu'}>{s.hasil ? 'Sudah' : 'Belum'}</Badge>
                 {s.hasil ? (
-                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                    <span className="rounded-lg bg-slate-100 px-2 py-1 font-bold text-slate-600">Objektif {s.hasil.nilai_objektif}</span>
-                    <span className="rounded-lg bg-slate-100 px-2 py-1 font-bold text-slate-600">Essay {s.hasil.nilai_essay ?? '—'}</span>
-                    <span className="rounded-lg bg-brand-50 px-2 py-1 font-extrabold text-brand-700">Akhir {s.hasil.nilai_akhir}</span>
-                  </div>
+                  <span className="rounded-lg bg-brand-50 px-2.5 py-1 text-xs font-extrabold text-brand-700">
+                    {s.hasil.poin_maks != null ? 'Skor' : 'Nilai'} {labelSkorAkhir(s.hasil)}
+                  </span>
                 ) : (
                   <span className="text-[11px] text-slate-400">Belum mengumpulkan</span>
                 )}
@@ -196,19 +238,16 @@ export default function HasilLatihan() {
               </button>
             </div>
 
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
-              <div className="rounded-xl bg-slate-50 p-3">
-                <p className="text-[10px] font-semibold text-slate-500">Nilai objektif</p>
-                <p className="mt-1 text-xl font-extrabold text-navy-900">{detail.hasil.nilai_objektif}</p>
-              </div>
-              <div className="rounded-xl bg-slate-50 p-3">
-                <p className="text-[10px] font-semibold text-slate-500">Nilai essay</p>
-                <p className="mt-1 text-xl font-extrabold text-navy-900">{detail.hasil.nilai_essay ?? '—'}</p>
-              </div>
-              <div className="rounded-xl bg-brand-50 p-3">
-                <p className="text-[10px] font-semibold text-brand-700">Nilai akhir</p>
-                <p className="mt-1 text-xl font-extrabold text-brand-700">{detail.hasil.nilai_akhir}</p>
-              </div>
+            <div className="mt-4 rounded-xl bg-brand-50 p-4">
+              <p className="text-[10px] font-semibold text-brand-700">Skor akhir</p>
+              <p className="mt-1 text-3xl font-extrabold text-brand-700">{labelSkorAkhir(detail.hasil)}</p>
+              {detail.hasil.poin_maks != null ? (
+                <p className="mt-1 text-[11px] font-semibold text-brand-700">
+                  {detail.hasil.poin_didapat} dari {detail.hasil.poin_maks} poin
+                </p>
+              ) : (
+                <p className="mt-1 text-[11px] font-semibold text-brand-700">Data lama (0–100)</p>
+              )}
             </div>
 
             {detail.objektif.length > 0 && (
@@ -218,9 +257,14 @@ export default function HasilLatihan() {
                   <div key={q.id} className="rounded-xl border border-slate-200 p-4">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <p className="max-w-2xl text-xs font-semibold leading-relaxed text-navy-900">{i + 1}. {q.pertanyaan}</p>
-                      <Badge tone={q.dipilih == null ? 'abu' : q.benar ? 'hijau' : 'merah'}>
-                        {q.dipilih == null ? 'Tidak dijawab' : q.benar ? 'Benar' : 'Salah'}
-                      </Badge>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {q.poin != null && (
+                          <Badge tone="abu">{q.didapat}/{q.poin} poin</Badge>
+                        )}
+                        <Badge tone={q.dipilih == null ? 'abu' : q.benar ? 'hijau' : 'merah'}>
+                          {q.dipilih == null ? 'Tidak dijawab' : q.benar ? 'Benar' : 'Salah'}
+                        </Badge>
+                      </div>
                     </div>
                     <div className="mt-2 grid gap-1 text-[11px] text-slate-600 sm:grid-cols-2">
                       <p>Jawaban siswa: <b className={q.benar ? 'text-emerald-700' : 'text-rose-700'}>{labelPilihan(q, q.dipilih)}</b></p>
@@ -236,26 +280,19 @@ export default function HasilLatihan() {
                 <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">Essay</h3>
                 {detail.essay.map((q, i) => (
                   <div key={q.id} className="rounded-xl border border-slate-200 p-4">
-                    <p className="text-xs font-semibold leading-relaxed text-navy-900">{i + 1}. {q.pertanyaan}</p>
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <p className="max-w-2xl text-xs font-semibold leading-relaxed text-navy-900">{i + 1}. {q.pertanyaan}</p>
+                      {q.poin != null && <Badge tone="abu">{q.didapat}/{q.poin} poin</Badge>}
+                    </div>
                     <div className="mt-2 rounded-lg bg-slate-50 p-3">
                       <p className="text-[10px] font-bold text-slate-500">Jawaban siswa</p>
                       <p className="mt-1 whitespace-pre-line text-[11px] leading-relaxed text-slate-700">{q.jawaban || 'Tidak dijawab.'}</p>
                     </div>
-                    {q.hasil ? (
-                      <div className="mt-2 rounded-lg border border-slate-200 p-3">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Badge tone={toneNilai(q.hasil.skor)}>{q.hasil.skor}/100</Badge>
-                          {q.hasil.grade && <Badge tone="abu">{q.hasil.grade}</Badge>}
-                        </div>
-                        {q.hasil.penjelasan && <p className="mt-2 text-[11px] leading-relaxed text-slate-600">{q.hasil.penjelasan}</p>}
-                        {Array.isArray(q.hasil.saran) && q.hasil.saran.length > 0 && (
-                          <ul className="mt-2 list-disc space-y-1 pl-4 text-[11px] text-slate-600">
-                            {q.hasil.saran.map((saran, idx) => <li key={idx}>{saran}</li>)}
-                          </ul>
-                        )}
+                    {(q.contohJawaban || q.konsep) && (
+                      <div className="mt-2 rounded-lg border border-emerald-100 bg-emerald-50/60 p-3">
+                        <p className="text-[10px] font-bold text-emerald-700">Jawaban ideal / kunci</p>
+                        <p className="mt-1 whitespace-pre-line text-[11px] leading-relaxed text-emerald-900">{q.contohJawaban || q.konsep}</p>
                       </div>
-                    ) : (
-                      <p className="mt-2 text-[11px] text-slate-400">Tidak dinilai.</p>
                     )}
                   </div>
                 ))}

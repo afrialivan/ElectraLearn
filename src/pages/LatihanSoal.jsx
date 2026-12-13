@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { gabungNilai, periksaEssay } from '../lib/ai'
 import { nilaiEssay } from '../lib/aiApi'
+import { hitungPenilaian, labelSkorAkhir } from '../lib/penilaian'
 import { useAuth } from '../lib/authContext'
 import { usePreview } from '../lib/previewContext'
 import { useProgress } from '../lib/progress'
@@ -68,34 +69,49 @@ export default function LatihanSoal() {
     let aktif = true
     setMemuatHasil(true)
     setPesanGalat('')
-    supabase
-      .from('hasil_latihan')
-      .select('jawaban_objektif,jawaban_essay,hasil_essay,benar_objektif,total_objektif,nilai_objektif,nilai_essay,nilai_akhir,dikumpulkan_pada')
-      .eq('user_id', userId)
-      .maybeSingle()
-      .then(({ data, error }) => {
-        if (!aktif) return
-        if (error) console.warn('Gagal memuat hasil latihan:', error)
-        if (data) {
-          setPilihan(data.jawaban_objektif ?? {})
-          setEssay(data.jawaban_essay ?? {})
-          setHasilEssay(data.hasil_essay ?? {})
-          setHasilTersimpan(data)
-          setSudahKirim(true)
-        } else {
-          setPilihan({})
-          setEssay({})
-          setHasilEssay({})
-          setHasilTersimpan(null)
-          setSudahKirim(false)
-        }
-        setMemuatHasil(false)
-      })
-      .catch((err) => {
-        if (!aktif) return
-        console.warn('Gagal memuat hasil latihan:', err)
-        setMemuatHasil(false)
-      })
+
+    const ambil = async () => {
+      const kolomBaru =
+        'jawaban_objektif,jawaban_essay,hasil_essay,benar_objektif,total_objektif,nilai_objektif,nilai_essay,nilai_akhir,poin_didapat,poin_maks,rincian_poin,dikumpulkan_pada'
+      const kolomLama =
+        'jawaban_objektif,jawaban_essay,hasil_essay,benar_objektif,total_objektif,nilai_objektif,nilai_essay,nilai_akhir,dikumpulkan_pada'
+
+      let respons = await supabase
+        .from('hasil_latihan')
+        .select(kolomBaru)
+        .eq('user_id', userId)
+        .maybeSingle()
+      if (respons.error && /poin_didapat|poin_maks|rincian_poin/.test(respons.error.message ?? '')) {
+        respons = await supabase
+          .from('hasil_latihan')
+          .select(kolomLama)
+          .eq('user_id', userId)
+          .maybeSingle()
+      }
+      if (!aktif) return
+      if (respons.error) console.warn('Gagal memuat hasil latihan:', respons.error)
+      const data = respons.data
+      if (data) {
+        setPilihan(data.jawaban_objektif ?? {})
+        setEssay(data.jawaban_essay ?? {})
+        setHasilEssay(data.hasil_essay ?? {})
+        setHasilTersimpan(data)
+        setSudahKirim(true)
+      } else {
+        setPilihan({})
+        setEssay({})
+        setHasilEssay({})
+        setHasilTersimpan(null)
+        setSudahKirim(false)
+      }
+      setMemuatHasil(false)
+    }
+
+    void ambil().catch((err) => {
+      if (!aktif) return
+      console.warn('Gagal memuat hasil latihan:', err)
+      setMemuatHasil(false)
+    })
 
     return () => { aktif = false }
   }, [preview, userId])
@@ -129,8 +145,7 @@ export default function LatihanSoal() {
   }, [])
 
   const benar = SOAL_OBJEKTIF.filter((s) => pilihan[s.id] === s.jawaban).length
-  const skor = SOAL_OBJEKTIF.length ? Math.round((benar / SOAL_OBJEKTIF.length) * 100) : 0
-  const skorTampil = hasilTersimpan?.nilai_objektif ?? skor
+  const skorTampil = hasilTersimpan ? labelSkorAkhir(hasilTersimpan) : '—'
   const tanggalKumpul = waktuKumpul(hasilTersimpan?.dikumpulkan_pada)
   const essaySiap = SOAL_ESSAY.filter((s) => (essay[s.id] ?? '').trim().length >= 10).length
 
@@ -155,22 +170,12 @@ export default function LatihanSoal() {
         hasil[soal.id] = nilai
       }
 
-      const nilaiObjektif = SOAL_OBJEKTIF.length
-        ? Math.round((benar / SOAL_OBJEKTIF.length) * 100)
-        : 0
-      const nilaiEssayList = Object.values(hasil)
-        .map((h) => Number(h?.skor))
-        .filter((n) => Number.isFinite(n))
-      const nilaiEssayRata = nilaiEssayList.length
-        ? Math.round(nilaiEssayList.reduce((a, n) => a + n, 0) / nilaiEssayList.length)
-        : null
-      const komponen = [
-        ...(SOAL_OBJEKTIF.length ? [nilaiObjektif] : []),
-        ...(nilaiEssayRata === null ? [] : [nilaiEssayRata]),
-      ]
-      const nilaiAkhir = komponen.length
-        ? Math.round(komponen.reduce((a, n) => a + n, 0) / komponen.length)
-        : 0
+      const penilaian = hitungPenilaian({
+        soalObjektif: SOAL_OBJEKTIF,
+        soalEssay: SOAL_ESSAY,
+        jawabanObjektif: pilihan,
+        hasilEssay: hasil,
+      })
 
       const dataHasil = {
         user_id: userId,
@@ -179,9 +184,12 @@ export default function LatihanSoal() {
         hasil_essay: hasil,
         benar_objektif: benar,
         total_objektif: SOAL_OBJEKTIF.length,
-        nilai_objektif: nilaiObjektif,
-        nilai_essay: nilaiEssayRata,
-        nilai_akhir: nilaiAkhir,
+        nilai_objektif: penilaian.nilaiObjektif,
+        nilai_essay: penilaian.nilaiEssay,
+        nilai_akhir: penilaian.poinDidapat,
+        poin_didapat: penilaian.poinDidapat,
+        poin_maks: penilaian.poinMaks,
+        rincian_poin: penilaian.rincian,
       }
 
       if (!preview) {
@@ -201,16 +209,31 @@ export default function LatihanSoal() {
       setHasilTersimpan({ ...dataHasil, dikumpulkan_pada: new Date().toISOString() })
       setSudahKirim(true)
       catatSoal(Object.keys(pilihan).length + Object.keys(hasil).length)
-      if (SOAL_OBJEKTIF.length) {
-        simpanSkor({ skor: benar, total: SOAL_OBJEKTIF.length, jenis: 'objektif' })
+      if (penilaian.poinObjektifMaks) {
+        simpanSkor({
+          skor: penilaian.poinObjektif,
+          total: penilaian.poinObjektifMaks,
+          jenis: 'objektif',
+        })
       }
       for (const soal of SOAL_ESSAY) {
-        if (hasil[soal.id]) {
-          simpanSkor({ skor: hasil[soal.id].skor, total: 100, jenis: 'essay', topik: soal.topik })
+        const rincian = penilaian.rincian.essay[soal.id]
+        if (rincian && rincian.skor !== null) {
+          simpanSkor({
+            skor: rincian.didapat,
+            total: rincian.poin,
+            jenis: 'essay',
+            topik: soal.topik,
+          })
         }
       }
     } catch (err) {
-      setPesanGalat(err.message ?? 'Gagal menyimpan jawaban. Coba lagi.')
+      const pesan = String(err?.message ?? '')
+      setPesanGalat(
+        /poin_didapat|poin_maks|rincian_poin/.test(pesan)
+          ? 'Kolom poin hasil latihan belum ada di Supabase. Jalankan schema.sql terbaru, lalu coba lagi.'
+          : err.message ?? 'Gagal menyimpan jawaban. Coba lagi.',
+      )
     } finally {
       setMenilai(false)
     }
@@ -273,7 +296,7 @@ export default function LatihanSoal() {
           </div>
           {sudahKirim && (
             <div className="flex flex-wrap items-center gap-3">
-              <span className="text-xs font-bold text-slate-600">Nilai objektif: <b className="text-lg text-brand-600">{skorTampil}</b></span>
+              <span className="text-xs font-bold text-slate-600">Skor akhir: <b className="text-lg text-brand-600">{skorTampil}</b></span>
               {tanggalKumpul && <span className="text-[10px] text-slate-400">Dikumpulkan {tanggalKumpul}</span>}
               {preview && (
                 <button
@@ -291,6 +314,7 @@ export default function LatihanSoal() {
           {SOAL_OBJEKTIF.map((s, i) => {
             const dipilih = pilihan[s.id]
             const jawabBenar = dipilih === s.jawaban
+            const poin = Number(s.poin) > 0 ? Math.round(Number(s.poin)) : 1
             return (
               <div key={s.id} className="p-5 sm:p-6">
                 <div className="flex items-start gap-3">
@@ -300,6 +324,7 @@ export default function LatihanSoal() {
                       <Badge tone={s.tipe === 'hitung' ? 'kuning' : 'biru'}>
                         {s.tipe === 'hitung' ? 'Perhitungan' : 'Konsep'}
                       </Badge>
+                      <Badge tone="abu">{poin} poin</Badge>
                       {sudahKirim && (
                         dipilih === undefined
                           ? <Badge tone="abu">Tidak dijawab</Badge>
@@ -394,8 +419,9 @@ export default function LatihanSoal() {
         <div className="grid gap-4 lg:grid-cols-2">
           {SOAL_ESSAY.map((s, i) => (
             <Card key={s.id} className="flex flex-col p-5">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Badge tone="ungu" className="bg-violet-50">Essay {i + 1}</Badge>
+                <Badge tone="abu">{Number(s.poin) > 0 ? Math.round(Number(s.poin)) : 1} poin</Badge>
                 {s.topik && <Badge tone="abu">{s.topik}</Badge>}
               </div>
               <p
@@ -458,6 +484,11 @@ export default function LatihanSoal() {
             <p className="text-[11px] text-slate-500">
               {Object.keys(pilihan).length}/{SOAL_OBJEKTIF.length} PG dijawab · {essaySiap}/{SOAL_ESSAY.length} essay siap dinilai
             </p>
+            {sudahKirim && (
+              <p className="mt-1 text-[11px] text-slate-500">
+                Skor akhir: <b className="text-brand-700">{skorTampil}</b>
+              </p>
+            )}
             {pesanGalat && <p className="mt-1 text-[11px] font-semibold text-rose-600">{pesanGalat}</p>}
           </div>
           {!sudahKirim ? (

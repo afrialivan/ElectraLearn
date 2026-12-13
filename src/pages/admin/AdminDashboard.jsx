@@ -126,12 +126,12 @@ export default function AdminDashboard() {
 
   return (
     <div>
-      <PageHeader
+      {/* <PageHeader
         kicker="Kontrol Penuh"
         judul="Dashboard Admin"
         deskripsi={`Masuk sebagai ${profil?.nama || profil?.username || 'admin'}. Kelola akun siswa, materi, soal, hasil latihan, dan password admin di sini.`}
         icon={Users}
-      />
+      /> */}
 
       {notif && (
         <div className={`mb-5 rounded-xl px-4 py-3 text-xs font-semibold ${notif.jenis === 'sukses' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>

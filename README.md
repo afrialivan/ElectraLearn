@@ -22,6 +22,9 @@ Jalankan `supabase/schema.sql` lalu `supabase/seed.sql` di Supabase Dashboard â†
 
 ```sql
 alter table public.materi add column if not exists konten_html text;
+alter table public.hasil_latihan add column if not exists poin_didapat integer;
+alter table public.hasil_latihan add column if not exists poin_maks integer;
+alter table public.hasil_latihan add column if not exists rincian_poin jsonb not null default '{}'::jsonb;
 ```
 
 ### Akun & admin
@@ -100,14 +103,14 @@ Admin hanya bisa mengakses `/admin`. Siswa tidak bisa mengakses `/admin` dan dia
 - **Gambar utuh & format asli:** gambar diunggah ke **Cloudinary** tanpa kompresi, tanpa pengecilan resolusi, dan tanpa konversi format (JPG/PNG/WebP/GIF/AVIF/SVG tetap apa adanya, termasuk transparansi & animasi). Batas 15 MB per file. Alamat gambar disimpan di dalam HTML materi di Supabase. Gambar inline tampil responsif di halaman Materi.
 - **Progress persisten:** materi yang dibaca, simulasi yang dipakai, jumlah soal, skor, dan riwayat aktivitas disimpan di tabel Supabase `progress` per akun. Penyebut materi mengikuti jumlah materi yang ada.
 - **Riwayat AI per akun:** setiap tanya jawab yang berhasil disimpan ke tabel `ai_chat` dan dimuat lagi saat siswa membuka chat. Mode pratinjau admin tidak menyimpan riwayat.
-- **Latihan satu kali:** jawaban dan hasil disimpan di `hasil_latihan` dengan `user_id` sebagai kunci utama. Siswa tidak bisa mengirim ulang; admin bisa melihat detail jawaban dan mereset hasil siswa dari tab **Hasil**.
-- **Akun & dashboard admin:** admin membuat akun siswa satu per satu atau lewat import Excel (kolom `NIS`, `Nama`, `Kelas`). Username siswa = NIS, password awal = `belajar`, dan akun hanya bisa login setelah dibuat admin. Admin juga mengelola materi, soal, hasil latihan, dan password admin. Di tab Soal, admin bisa mengatur urutan soal dengan tombol Naik/Turun, mengaktifkan/menonaktifkan soal, memilih jawaban benar lewat radio, serta mengisi pertanyaan dan jawaban ideal untuk essay. Kata kunci penilaian dibuat otomatis, jadi tidak perlu diisi manual.
+- **Latihan satu kali dengan poin per soal:** guru menentukan poin untuk setiap soal â€” PG memakai **poin jika benar**, essay memakai **poin maksimal** dan skor AI dikonversi ke poin tersebut. Skor akhir disimpan sebagai total poin mentah, misalnya `42/50`, beserta rincian poin tiap soal. Jawaban dan hasil disimpan di `hasil_latihan` dengan `user_id` sebagai kunci utama. Siswa tidak bisa mengirim ulang; admin bisa melihat skor akhir, jawaban siswa, kunci jawaban, rincian poin, dan mereset hasil siswa dari tab **Hasil**.
+- **Akun & dashboard admin:** admin membuat akun siswa satu per satu atau lewat import Excel (kolom `NIS`, `Nama`, `Kelas`). Username siswa = NIS, password awal = `belajar`, dan akun hanya bisa login setelah dibuat admin. Admin juga mengelola materi, soal, hasil latihan, dan password admin. Di tab Soal, admin bisa mengatur urutan soal dengan tombol Naik/Turun, mengaktifkan/menonaktifkan soal, memilih jawaban benar lewat radio, menentukan poin soal, serta mengisi pertanyaan dan jawaban ideal untuk essay. Kata kunci penilaian dibuat otomatis, jadi tidak perlu diisi manual.
 
 ## Struktur singkat
 
 ```
 src/
-  lib/         physics.js, ai.js, gambar.js, gambarDB.js, materiHtml.js, supabase.js, soal.js, spektrum.js, pengetahuan.js, cloudinary.js, authContext.jsx, materiContext.jsx, progress.jsx, migrasiLokal.js
+  lib/         physics.js, ai.js, penilaian.js, gambar.js, gambarDB.js, materiHtml.js, supabase.js, soal.js, spektrum.js, pengetahuan.js, cloudinary.js, authContext.jsx, materiContext.jsx, progress.jsx, migrasiLokal.js
   components/  Layout, ui, WaveViz, AiChat, GambarMateri, EditorMateri
   pages/       halaman aplikasi + admin
 
@@ -123,6 +126,6 @@ supabase/
 ## Catatan
 
 - Tutor AI memakai Gemini lewat Edge Function `chat-ai`; kunci API hanya ada di secret Supabase. Fakta utama diambil dari tabel `materi`, `soal`, dan `spektrum`; penjelasan fisika di luar database tetap diizinkan selama relevan dengan materi, sedangkan pertanyaan di luar topik ditolak.
-- `src/lib/ai.js` tetap murni dan sinkron, dipakai untuk hitungan dan `periksaEssay`. Konteks data dikirim lewat `src/lib/pengetahuan.js`. Uji jawaban dan penilaian essay dengan `node scripts/uji-ai.mjs`.
+- `src/lib/ai.js` tetap murni dan sinkron, dipakai untuk hitungan dan `periksaEssay`. Konteks data dikirim lewat `src/lib/pengetahuan.js`. Uji jawaban dan penilaian essay dengan `node scripts/uji-ai.mjs`; uji perhitungan poin per soal dengan `node scripts/uji-nilai.mjs`.
 - Soal dan jawaban essay memakai pencegahan salin-tempel di sisi browser. Ini hanya penghalang, bukan proteksi absolut; jangan mengandalkannya untuk ujian berisiko tinggi.
 - Seluruh ilustrasi, diagram, dan ikon dibuat dengan SVG/CSS serta pustaka `lucide-react`; tidak bergantung pada gambar eksternal.
