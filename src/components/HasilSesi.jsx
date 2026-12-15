@@ -1,15 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
 import { Eye, RefreshCw, RotateCcw, X } from 'lucide-react'
-import { supabase } from '../../lib/supabase'
-import { hitungPenilaian, labelSkorAkhir } from '../../lib/penilaian'
-import { soalDariSesi } from '../../lib/sesi'
-import { ambilDaftarKelas } from '../../lib/kelas'
-import { Badge, Card } from '../../components/ui'
-
-const INPUT =
-  'w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-navy-900 outline-none transition placeholder:text-slate-400 focus:border-brand-400 focus:ring-2 focus:ring-brand-100'
-const LABEL = 'block text-[11px] font-extrabold text-slate-600'
+import { supabase } from '../lib/supabase'
+import { hitungPenilaian, labelSkorAkhir } from '../lib/penilaian'
+import { soalDariSesi } from '../lib/sesi'
+import { Badge, Card } from './ui'
 
 function waktu(iso) {
   if (!iso) return '-'
@@ -27,107 +21,59 @@ function labelPilihan(soal, indeks) {
   return `${String.fromCharCode(65 + Number(indeks))}. ${soal.pilihan?.[indeks] ?? ''}`
 }
 
-function labelSesiStatus(sesi) {
-  if (!sesi) return ''
-  if (sesi.status === 'aktif') return 'Aktif'
-  if (sesi.status === 'ditutup') return 'Ditutup'
-  return 'Draft'
-}
-
-export default function HasilLatihanPage() {
-  const [params, setParams] = useSearchParams()
-  const [sesiList, setSesiList] = useState([])
+/**
+ * Skor dan jawaban siswa untuk satu sesi. Dipakai di dalam detail sesi
+ * supaya guru tidak perlu pindah menu.
+ */
+export default function HasilSesi({ sesi, onBerubah }) {
   const [siswa, setSiswa] = useState([])
   const [hasil, setHasil] = useState([])
   const [memuat, setMemuat] = useState(true)
   const [notif, setNotif] = useState(null)
   const [detail, setDetail] = useState(null)
-  const [sesiIdDipilih, setSesiIdDipilih] = useState(() => params.get('sesi') ?? '')
-  const [kelasFilter, setKelasFilter] = useState('semua')
-  const [kelasMaster, setKelasMaster] = useState([])
-
-  const sesiTerpilih = useMemo(
-    () => sesiList.find((s) => s.id === sesiIdDipilih) ?? null,
-    [sesiList, sesiIdDipilih],
-  )
 
   const muat = useCallback(async () => {
-    if (!supabase) { setMemuat(false); return }
+    if (!supabase || !sesi) { setMemuat(false); return }
     setMemuat(true)
     try {
-      const [sesiRes, profilRes, hasilRes, daftarKelas] = await Promise.all([
-        supabase.from('sesi_latihan').select('*').order('created_at', { ascending: false }),
-        supabase.from('profiles').select('id,username,nama,kelas').eq('role', 'siswa').order('username', { ascending: true }),
-        supabase.from('hasil_latihan').select('*'),
-        ambilDaftarKelas(),
+      const [profilRes, hasilRes] = await Promise.all([
+        supabase
+          .from('profiles')
+          .select('id,username,nama,kelas')
+          .eq('role', 'siswa')
+          .order('username', { ascending: true }),
+        supabase.from('hasil_latihan').select('*').eq('sesi_id', sesi.id),
       ])
-      const sesiData = sesiRes.data ?? []
-      setSesiList(sesiData)
       setSiswa(profilRes.data ?? [])
       setHasil(hasilRes.data ?? [])
-      setKelasMaster((daftarKelas ?? []).map((k) => k.nama))
-
-      // pilih default: param URL > aktif > ditutup terbaru
-      setSesiIdDipilih((prev) => {
-        if (prev && sesiData.some((s) => s.id === prev)) return prev
-        const aktif = sesiData.find((s) => s.status === 'aktif')
-        if (aktif) return aktif.id
-        const ditutup = sesiData.find((s) => s.status === 'ditutup')
-        return ditutup ? ditutup.id : (sesiData[0]?.id ?? '')
-      })
-
-      const galat = sesiRes.error ?? profilRes.error ?? hasilRes.error
+      const galat = profilRes.error ?? hasilRes.error
       if (galat) setNotif({ jenis: 'gagal', teks: galat.message })
     } catch (err) {
       setNotif({ jenis: 'gagal', teks: err.message })
     } finally {
       setMemuat(false)
     }
-  }, [])
+  }, [sesi])
 
   useEffect(() => { void muat() }, [muat])
 
-  // Sinkronkan param URL
-  useEffect(() => {
-    const urlSesi = params.get('sesi')
-    if (urlSesi && urlSesi !== sesiIdDipilih) {
-      setSesiIdDipilih(urlSesi)
-    }
-  }, [params, sesiIdDipilih])
-
-  const kelasOpsi = useMemo(() => {
-    const hasil = [...kelasMaster]
-    const ekstra = new Set()
-    siswa.forEach((s) => { if (s.kelas && !hasil.includes(s.kelas)) ekstra.add(s.kelas) })
-    return [...hasil, ...[...ekstra].sort()]
-  }, [kelasMaster, siswa])
-
-  // Tentukan kelas filter efektif untuk sesi terpilih
-  useEffect(() => {
-    if (sesiTerpilih?.kelas) setKelasFilter(sesiTerpilih.kelas)
-    else setKelasFilter('semua')
-  }, [sesiTerpilih])
-
-  const hasilMap = useMemo(() => {
-    const m = new Map()
-    hasil.forEach((h) => {
-      if (h.sesi_id === sesiIdDipilih) m.set(h.user_id, h)
-    })
-    return m
-  }, [hasil, sesiIdDipilih])
-
-  const siswaFiltered = useMemo(() => {
-    if (sesiTerpilih?.kelas) return siswa.filter((s) => s.kelas === sesiTerpilih.kelas)
-    if (kelasFilter && kelasFilter !== 'semua') return siswa.filter((s) => s.kelas === kelasFilter)
-    return siswa
-  }, [siswa, sesiTerpilih, kelasFilter])
-
-  const daftar = useMemo(
-    () => siswaFiltered.map((s) => ({ ...s, hasil: hasilMap.get(s.id) ?? null })),
-    [siswaFiltered, hasilMap],
+  const hasilMap = useMemo(
+    () => new Map(hasil.map((h) => [h.user_id, h])),
+    [hasil],
   )
 
+  const daftar = useMemo(() => {
+    const dasar = sesi?.kelas ? siswa.filter((s) => s.kelas === sesi.kelas) : siswa
+    // Sertakan siswa yang sudah mengumpulkan walau kelasnya sudah berubah.
+    const sudahIds = new Set(dasar.map((s) => s.id))
+    const luar = sesi?.kelas
+      ? siswa.filter((s) => !sudahIds.has(s.id) && hasilMap.has(s.id))
+      : []
+    return [...dasar, ...luar].map((s) => ({ ...s, hasil: hasilMap.get(s.id) ?? null }))
+  }, [siswa, sesi, hasilMap])
+
   const sudah = daftar.filter((s) => s.hasil).length
+  const belum = daftar.length - sudah
 
   const hasilAda = daftar.filter((s) => s.hasil)
   const hasilPoin = hasilAda.filter((s) => s.hasil.poin_maks != null)
@@ -149,15 +95,15 @@ export default function HasilLatihanPage() {
     : null
 
   const bukaDetail = (s) => {
-    if (!s.hasil || !sesiTerpilih) return
+    if (!s.hasil || !sesi) return
 
     let soalObjektif = []
     let soalEssay = []
 
-    // Prefer snapshot dari hasil, fallback ke soal sesi
+    // Prefer snapshot dari hasil, fallback ke soal sesi.
     const snapshot = s.hasil.soal_snapshot && Array.isArray(s.hasil.soal_snapshot) && s.hasil.soal_snapshot.length
       ? s.hasil.soal_snapshot
-      : soalDariSesi(sesiTerpilih)
+      : soalDariSesi(sesi)
 
     snapshot.forEach((baris) => {
       const data = { ...(baris.data ?? {}), id: baris.id ?? baris.data?.id }
@@ -201,146 +147,71 @@ export default function HasilLatihanPage() {
       }
     })
 
-    setDetail({ siswa: s, hasil: s.hasil, objektif, essay, sesi: sesiTerpilih })
+    setDetail({ siswa: s, hasil: s.hasil, objektif, essay, sesi })
   }
 
   const reset = async (s) => {
-    if (!s.hasil || !sesiTerpilih) return
-    if (!window.confirm(`Reset jawaban ${s.username} untuk sesi "${sesiTerpilih.nama}"? Siswa bisa mengerjakan ulang sesi ini.`)) return
+    if (!s.hasil || !sesi) return
+    if (!window.confirm(`Reset jawaban ${s.username} untuk sesi "${sesi.nama}"? Jawaban yang tersimpan akan dihapus.`)) return
     const { error } = await supabase
       .from('hasil_latihan')
       .delete()
-      .eq('sesi_id', sesiTerpilih.id)
+      .eq('sesi_id', sesi.id)
       .eq('user_id', s.id)
     if (error) {
       setNotif({ jenis: 'gagal', teks: error.message })
       return
     }
-    setNotif({ jenis: 'sukses', teks: `Jawaban ${s.username} pada sesi "${sesiTerpilih.nama}" sudah direset.` })
+    setNotif({ jenis: 'sukses', teks: `Jawaban ${s.username} pada sesi "${sesi.nama}" sudah direset.` })
     if (detail?.siswa?.id === s.id) setDetail(null)
     await muat()
-  }
-
-  const gantiSesi = (id) => {
-    setSesiIdDipilih(id)
-    setDetail(null)
-    if (id) {
-      setParams((prev) => {
-        const baru = new URLSearchParams(prev)
-        baru.set('tab', 'hasil')
-        baru.set('sesi', id)
-        return baru
-      })
-    }
+    onBerubah?.()
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {notif && (
         <div className={`rounded-xl px-4 py-3 text-xs font-semibold ${notif.jenis === 'sukses' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
           {notif.teks}
         </div>
       )}
 
-      {/* Pemilih sesi */}
-      <Card className="p-5">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className={LABEL} htmlFor="pilih-sesi">Pilih Sesi</label>
-            <select
-              id="pilih-sesi"
-              value={sesiIdDipilih}
-              onChange={(e) => gantiSesi(e.target.value)}
-              className={`mt-1.5 ${INPUT}`}
-            >
-              <option value="">— Pilih sesi —</option>
-              {sesiList.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.nama} · {labelSesiStatus(s)}
-                  {s.kelas ? ` · Kelas ${s.kelas}` : ''}
-                  {` · ${s.poin_maks} poin`}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className={LABEL} htmlFor="pilih-kelas">Filter Kelas</label>
-            <select
-              id="pilih-kelas"
-              value={sesiTerpilih?.kelas ? sesiTerpilih.kelas : kelasFilter}
-              onChange={(e) => setKelasFilter(e.target.value)}
-              disabled={!!sesiTerpilih?.kelas}
-              className={`mt-1.5 ${INPUT} ${sesiTerpilih?.kelas ? 'opacity-60' : ''}`}
-            >
-              <option value="semua">Semua kelas</option>
-              {kelasOpsi.map((k) => (
-                <option key={k} value={k}>{k}</option>
-              ))}
-            </select>
-            {sesiTerpilih?.kelas && (
-              <p className="mt-1 text-[10px] text-slate-500">Sesi ini hanya untuk Kelas {sesiTerpilih.kelas}.</p>
-            )}
-          </div>
-        </div>
-
-        {sesiTerpilih && (
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <p className="text-sm font-extrabold text-navy-900">{sesiTerpilih.nama}</p>
-            <Badge tone={sesiTerpilih.status === 'aktif' ? 'hijau' : sesiTerpilih.status === 'ditutup' ? 'abu' : 'kuning'}>{labelSesiStatus(sesiTerpilih)}</Badge>
-            <Badge tone="biru">{sesiTerpilih.kelas ? `Kelas ${sesiTerpilih.kelas}` : 'Semua kelas'}</Badge>
-            <Badge tone="kuning">{sesiTerpilih.poin_maks} poin maks</Badge>
-            <Badge tone="abu">{soalDariSesi(sesiTerpilih).length} soal</Badge>
-            <span className="text-[11px] text-slate-500 ml-auto">
-              {sesiTerpilih.dimulai_pada ? `Dimulai ${waktu(sesiTerpilih.dimulai_pada)}` : 'Belum dimulai'}
-              {sesiTerpilih.ditutup_pada ? ` · Ditutup ${waktu(sesiTerpilih.ditutup_pada)}` : ''}
-            </span>
-          </div>
-        )}
-      </Card>
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Card className="p-4">
-          <p className="text-xs font-semibold text-slate-500">Total siswa</p>
-          <p className="mt-1 text-2xl font-extrabold text-navy-900">{siswaFiltered.length}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-semibold text-slate-500">Sudah mengerjakan</p>
-          <p className="mt-1 text-2xl font-extrabold text-brand-600">{sudah}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-semibold text-slate-500">Rata-rata skor akhir</p>
-          <p className="mt-1 text-2xl font-extrabold text-navy-900">
-            {rataPoin != null
-              ? `${rataPoin}${poinMaksSama != null ? `/${poinMaksSama}` : ''}`
-              : rataLama != null
-                ? rataLama
-                : '—'}
-          </p>
-          <p className="mt-1 text-[10px] text-slate-400">
-            {rataLama != null ? 'Data lama (0–100)' : 'Total poin mentah'}
-          </p>
-        </Card>
-      </div>
-
       <Card className="p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-extrabold text-navy-900">Skor Akhir Siswa</h2>
+            <h2 className="text-sm font-extrabold text-navy-900">Hasil Siswa</h2>
             <p className="mt-0.5 text-[11px] text-slate-500">
-              Lihat skor akhir, jawaban siswa, dan kunci jawaban untuk sesi yang dipilih. Reset hanya untuk sesi ini.
+              Skor, jawaban, dan kunci untuk sesi ini. Reset hanya berlaku untuk sesi ini.
             </p>
           </div>
-          <button onClick={muat} className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-3 py-2 text-[11px] font-bold text-slate-600">
+          <button
+            onClick={() => { void muat(); onBerubah?.() }}
+            disabled={memuat}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-3 py-2 text-[11px] font-bold text-slate-600 disabled:opacity-60"
+          >
             <RefreshCw size={13} /> Muat ulang
           </button>
         </div>
 
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Badge tone="hijau">{sudah} sudah mengumpulkan</Badge>
+          <Badge tone={belum ? 'merah' : 'abu'}>{belum} belum</Badge>
+          <Badge tone="biru">
+            Rata-rata {rataPoin != null
+              ? `${rataPoin}${poinMaksSama != null ? `/${poinMaksSama}` : ''}`
+              : rataLama != null
+                ? rataLama
+                : '—'}
+          </Badge>
+          <span className="text-[11px] text-slate-500">dari {daftar.length} siswa · {sesi?.poin_maks ?? 0} poin maks</span>
+        </div>
+
         {memuat ? (
-          <p className="p-6 text-center text-xs text-slate-500">Memuat hasil...</p>
-        ) : !sesiTerpilih ? (
-          <p className="mt-4 rounded-xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500">Pilih sesi dulu atau buat sesi baru di tab Sesi.</p>
+          <p className="p-6 text-center text-xs text-slate-500">Memuat hasil…</p>
         ) : daftar.length === 0 ? (
-          <p className="mt-4 rounded-xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500">Belum ada siswa.</p>
+          <p className="mt-4 rounded-xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500">
+            Belum ada siswa untuk sesi ini.
+          </p>
         ) : (
           <div className="mt-4 divide-y divide-slate-100">
             {daftar.map((s) => (
@@ -351,22 +222,20 @@ export default function HasilLatihanPage() {
                 </div>
                 <Badge tone={s.hasil ? 'hijau' : 'abu'}>{s.hasil ? 'Sudah' : 'Belum'}</Badge>
                 {s.hasil ? (
-                  <span className="rounded-lg bg-brand-50 px-2.5 py-1 text-xs font-extrabold text-brand-700">
-                    {s.hasil.poin_maks != null ? 'Skor' : 'Nilai'} {labelSkorAkhir(s.hasil)}
-                  </span>
-                ) : (
-                  <span className="text-[11px] text-slate-400">Belum mengumpulkan</span>
-                )}
-                {s.hasil && (
                   <>
+                    <span className="rounded-lg bg-brand-50 px-2.5 py-1 text-xs font-extrabold text-brand-700">
+                      {s.hasil.poin_maks != null ? 'Skor' : 'Nilai'} {labelSkorAkhir(s.hasil)}
+                    </span>
                     <span className="text-[10px] text-slate-400">{waktu(s.hasil.dikumpulkan_pada)}</span>
                     <button onClick={() => bukaDetail(s)} className="inline-flex items-center gap-1.5 rounded-lg bg-brand-50 px-3 py-2 text-[11px] font-bold text-brand-700">
                       <Eye size={13} /> Detail
                     </button>
-                    <button onClick={() => reset(s)} className="inline-flex items-center gap-1.5 rounded-lg bg-rose-50 px-3 py-2 text-[11px] font-bold text-rose-600">
+                    <button onClick={() => void reset(s)} className="inline-flex items-center gap-1.5 rounded-lg bg-rose-50 px-3 py-2 text-[11px] font-bold text-rose-600">
                       <RotateCcw size={13} /> Reset
                     </button>
                   </>
+                ) : (
+                  <span className="text-[11px] text-slate-400">Belum mengumpulkan</span>
                 )}
               </div>
             ))}
@@ -387,7 +256,7 @@ export default function HasilLatihanPage() {
                   {detail.sesi ? ` · Sesi: ${detail.sesi.nama}` : ''}
                 </p>
               </div>
-              <button onClick={() => setDetail(null)} className="grid h-9 w-9 place-items-center rounded-lg bg-slate-100 text-slate-500">
+              <button onClick={() => setDetail(null)} className="grid h-9 w-9 place-items-center rounded-lg bg-slate-100 text-slate-500" aria-label="Tutup detail">
                 <X size={17} />
               </button>
             </div>

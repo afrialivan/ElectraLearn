@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import {
   ArrowDown,
   ArrowLeft,
@@ -15,6 +15,7 @@ import {
 import { Badge, Card, PageHeader, Tombol } from '../../components/ui'
 import FormSoal, { formKosongSoal } from '../../components/FormSoal'
 import ImportSoal from '../../components/ImportSoal'
+import HasilSesi from '../../components/HasilSesi'
 import { hitungPoinMaks, soalDariSesi, urutkanSoal } from '../../lib/sesi'
 import { ambilDaftarKelas } from '../../lib/kelas'
 import { supabase } from '../../lib/supabase'
@@ -77,6 +78,7 @@ export default function SesiLatihanPage() {
   const [modalTambahBuka, setModalTambahBuka] = useState(false)
   const [memproses, setMemproses] = useState(false)
   const [hitungDetail, setHitungDetail] = useState(null)
+  const [tabDetail, setTabDetail] = useState('soal')
 
   const sesiId = params.get('sesi')
   const sesiDetail = useMemo(
@@ -153,7 +155,8 @@ export default function SesiLatihanPage() {
     return () => { hidup = false }
   }, [sesiDetail, hitungBelumKumpul])
 
-  const bukaSesi = (sesi) => {
+  const bukaSesi = (sesi, tabAwal = 'soal') => {
+    setTabDetail(tabAwal)
     setParams((prev) => {
       const baru = new URLSearchParams(prev)
       baru.set('tab', 'sesi')
@@ -164,6 +167,7 @@ export default function SesiLatihanPage() {
   }
 
   const kembali = () => {
+    setTabDetail('soal')
     setParams((prev) => {
       const baru = new URLSearchParams(prev)
       baru.delete('sesi')
@@ -171,6 +175,11 @@ export default function SesiLatihanPage() {
       return baru
     })
   }
+
+  const segarkanHitung = useCallback(() => {
+    if (!sesiDetail) return
+    hitungBelumKumpul(sesiDetail).then(setHitungDetail)
+  }, [sesiDetail, hitungBelumKumpul])
 
   const buatSesi = async (event) => {
     event.preventDefault()
@@ -482,12 +491,12 @@ export default function SesiLatihanPage() {
                 )}
                 {sesiDetail.status === 'aktif' && (
                   <>
-                    <Link
-                      to={`/admin?tab=hasil&sesi=${sesiDetail.id}`}
+                    <button
+                      onClick={() => setTabDetail('hasil')}
                       className="rounded-lg bg-brand-50 px-3 py-2 text-[11px] font-bold text-brand-700"
                     >
                       Lihat Hasil
-                    </Link>
+                    </button>
                     <button
                       onClick={() => void tutupSesiTarget(sesiDetail)}
                       disabled={memproses}
@@ -498,12 +507,12 @@ export default function SesiLatihanPage() {
                   </>
                 )}
                 {sesiDetail.status === 'ditutup' && (
-                  <Link
-                    to={`/admin?tab=hasil&sesi=${sesiDetail.id}`}
+                  <button
+                    onClick={() => setTabDetail('hasil')}
                     className="rounded-lg bg-brand-50 px-3 py-2 text-[11px] font-bold text-brand-700"
                   >
                     Lihat Hasil
-                  </Link>
+                  </button>
                 )}
                 <button
                   onClick={() => void hapusSesi(sesiDetail)}
@@ -533,6 +542,31 @@ export default function SesiLatihanPage() {
             )}
           </Card>
 
+          {sesiDetail.status !== 'draft' && (
+            <div className="inline-flex rounded-xl bg-slate-100 p-1">
+              <button
+                onClick={() => setTabDetail('soal')}
+                className={`rounded-lg px-3.5 py-2 text-xs font-bold transition ${
+                  tabDetail === 'soal' ? 'bg-white text-navy-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                Soal ({soalDetail.length})
+              </button>
+              <button
+                onClick={() => setTabDetail('hasil')}
+                className={`rounded-lg px-3.5 py-2 text-xs font-bold transition ${
+                  tabDetail === 'hasil' ? 'bg-white text-navy-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                Hasil{hitungDetail ? ` (${hitungDetail.sudah})` : ''}
+              </button>
+            </div>
+          )}
+
+          {sesiDetail.status !== 'draft' && tabDetail === 'hasil' ? (
+            <HasilSesi sesi={sesiDetail} onBerubah={segarkanHitung} />
+          ) : (
+            <>
           {sesiDetail.status === 'draft' && (
             <Card className="p-5">
               <h3 className="text-sm font-extrabold text-navy-900">Nama &amp; Kelas Sesi</h3>
@@ -646,6 +680,8 @@ export default function SesiLatihanPage() {
               </div>
             )}
           </Card>
+            </>
+          )}
         </div>
       ) : (
         /* ================= LEVEL 1: DAFTAR SESI ================= */
@@ -727,12 +763,12 @@ export default function SesiLatihanPage() {
                       </button>
                     )}
                     {sesi.status === 'ditutup' && (
-                      <Link
-                        to={`/admin?tab=hasil&sesi=${sesi.id}`}
+                      <button
+                        onClick={() => bukaSesi(sesi, 'hasil')}
                         className="rounded-lg bg-brand-50 px-2 py-1 text-[10px] font-bold text-brand-700"
                       >
                         Lihat Hasil
-                      </Link>
+                      </button>
                     )}
                     <button
                       onClick={() => bukaSesi(sesi)}

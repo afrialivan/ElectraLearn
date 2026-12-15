@@ -10,14 +10,12 @@ import { Badge, Card, PageHeader } from '../../components/ui'
 import KelolaMateri from '../KelolaMateri'
 import KelolaSoal from './KelolaSoal'
 import SesiLatihan from './SesiLatihan'
-import HasilLatihan from './HasilLatihan'
 
 const TAB = [
   { id: 'siswa', label: 'Siswa' },
   { id: 'materi', label: 'Materi' },
   { id: 'soal', label: 'Bank Soal' },
   { id: 'sesi', label: 'Sesi' },
-  { id: 'hasil', label: 'Hasil' },
   { id: 'pengaturan', label: 'Pengaturan' },
 ]
 
@@ -25,7 +23,8 @@ const formKosong = { nis: '', nama: '', kelas: '' }
 
 export default function AdminDashboard() {
   const [params] = useSearchParams()
-  const tab = TAB.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'siswa'
+  const tabParam = params.get('tab') === 'hasil' ? 'sesi' : params.get('tab')
+  const tab = TAB.some((t) => t.id === tabParam) ? tabParam : 'siswa'
   const { profil, changePassword } = useAuth()
   const [siswa, setSiswa] = useState([])
   const [daftarKelas, setDaftarKelas] = useState([])
@@ -565,8 +564,6 @@ export default function AdminDashboard() {
       {tab === 'soal' && <KelolaSoal />}
 
       {tab === 'sesi' && <SesiLatihan />}
-
-      {tab === 'hasil' && <HasilLatihan />}
 
       {tab === 'pengaturan' && (
         <Card className="max-w-lg p-5">

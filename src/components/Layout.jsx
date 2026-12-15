@@ -38,7 +38,6 @@ const MENU_ADMIN = [
   { to: '/admin?tab=materi', label: 'Materi', icon: BookOpen, tab: 'materi' },
   { to: '/admin?tab=soal', label: 'Bank Soal', icon: ClipboardList, tab: 'soal' },
   { to: '/admin?tab=sesi', label: 'Sesi', icon: Play, tab: 'sesi' },
-  { to: '/admin?tab=hasil', label: 'Hasil', icon: ChartNoAxesCombined, tab: 'hasil' },
   { to: '/admin?tab=pengaturan', label: 'Pengaturan', icon: KeyRound, tab: 'pengaturan' },
 ]
 
@@ -55,7 +54,8 @@ export default function Layout() {
   const menu = admin ? MENU_ADMIN : MENU_SISWA
   const beranda = admin ? '/admin' : '/'
 
-  const tabAktif = new URLSearchParams(lokasi.search).get('tab') || 'siswa'
+  const tabParam = new URLSearchParams(lokasi.search).get('tab') || 'siswa'
+  const tabAktif = tabParam === 'hasil' ? 'sesi' : tabParam
   const judulSekarang = admin
     ? (MENU_ADMIN.find((m) => m.tab === tabAktif)?.label ?? 'Dashboard Admin')
     : (menu.find((m) => (m.akhir ? lokasi.pathname === '/' : lokasi.pathname.startsWith(m.to)))
