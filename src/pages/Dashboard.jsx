@@ -30,19 +30,20 @@ function waktuMulai(iso) {
 }
 
 export default function Dashboard() {
-  const { profil } = useAuth()
+  const { profil, session } = useAuth()
   const { preview } = usePreview()
   const { daftarMateri } = useMateri()
   const {
     persentase,
     materiDibaca,
     totalMateri,
-    soalDikerjakan,
     skor,
   } = useProgress()
 
   const [sesiAktif, setSesiAktif] = useState(null)
+  const [soalSesi, setSoalSesi] = useState(0)
   const kelas = profil?.kelas ?? null
+  const userId = session?.user?.id
 
   // Sesi aktif bisa dimulai guru kapan saja; cek ulang tiap 30 detik.
   useEffect(() => {
@@ -73,6 +74,42 @@ export default function Dashboard() {
       clearInterval(timer)
     }
   }, [kelas, preview])
+
+  // Jumlah soal yang sudah dijawab di sesi aktif saat ini; reset saat sesi berganti.
+  useEffect(() => {
+    if (!supabase || !sesiAktif?.id || !userId || preview) {
+      setSoalSesi(0)
+      return
+    }
+    let hidup = true
+    setSoalSesi(0)
+
+    const muatSoalSesi = async () => {
+      const { data, error } = await supabase
+        .from('hasil_latihan')
+        .select('jawaban_objektif,hasil_essay')
+        .eq('sesi_id', sesiAktif.id)
+        .eq('user_id', userId)
+        .maybeSingle()
+
+      if (!hidup) return
+      if (error) {
+        console.warn('Gagal memuat jawaban sesi:', error)
+        return
+      }
+      if (!data) {
+        setSoalSesi(0)
+        return
+      }
+      setSoalSesi(
+        Object.keys(data.jawaban_objektif ?? {}).length
+          + Object.keys(data.hasil_essay ?? {}).length,
+      )
+    }
+
+    void muatSoalSesi()
+    return () => { hidup = false }
+  }, [sesiAktif?.id, userId, preview])
 
   const materiBerikut = useMemo(
     () => daftarMateri.find((m) => !materiDibaca.includes(m.id)) ?? null,
@@ -193,9 +230,9 @@ export default function Dashboard() {
               </p>
               <p className="text-[10px] font-semibold text-slate-500">Materi</p>
             </div>
-            <div>
-              <p className="text-lg font-extrabold text-navy-900">{soalDikerjakan}</p>
-              <p className="text-[10px] font-semibold text-slate-500">Soal</p>
+            <div title="Jumlah soal yang sudah kamu jawab di sesi aktif saat ini">
+              <p className="text-lg font-extrabold text-navy-900">{soalSesi}</p>
+              <p className="text-[10px] font-semibold text-slate-500">Soal sesi ini</p>
             </div>
             <div>
               <p className="text-lg font-extrabold text-navy-900">{rataSkor ?? '—'}</p>
