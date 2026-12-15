@@ -12,9 +12,9 @@ import { Card, PageHeader, ProgressBar } from '../components/ui'
 import { useAuth } from '../lib/authContext'
 import { useMateri } from '../lib/materiContext'
 import { usePreview } from '../lib/previewContext'
+import { labelSkorAkhir } from '../lib/penilaian'
 import { useProgress } from '../lib/progress'
 import { soalDariSesi } from '../lib/sesi'
-import { hitungNilaiSkor, skorLatihan } from '../lib/skor'
 import { supabase } from '../lib/supabase'
 
 function waktuMulai(iso) {
@@ -37,11 +37,11 @@ export default function Dashboard() {
     persentase,
     materiDibaca,
     totalMateri,
-    skor,
   } = useProgress()
 
   const [sesiAktif, setSesiAktif] = useState(null)
   const [soalSesi, setSoalSesi] = useState(0)
+  const [hasilTerakhir, setHasilTerakhir] = useState(null)
   const kelas = profil?.kelas ?? null
   const userId = session?.user?.id
 
@@ -111,15 +111,56 @@ export default function Dashboard() {
     return () => { hidup = false }
   }, [sesiAktif?.id, userId, preview])
 
+  // Poin mentah pengumpulan terakhir; data lama tanpa poin memakai nilai_akhir.
+  useEffect(() => {
+    if (!supabase || !userId || preview) {
+      setHasilTerakhir(null)
+      return
+    }
+    let hidup = true
+
+    const muatSkorTerakhir = async () => {
+      let respons = await supabase
+        .from('hasil_latihan')
+        .select('poin_didapat,poin_maks,nilai_akhir,dikumpulkan_pada')
+        .eq('user_id', userId)
+        .order('dikumpulkan_pada', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+
+      if (respons.error && /poin_didapat|poin_maks/.test(respons.error.message ?? '')) {
+        respons = await supabase
+          .from('hasil_latihan')
+          .select('nilai_akhir,dikumpulkan_pada')
+          .eq('user_id', userId)
+          .order('dikumpulkan_pada', { ascending: false })
+          .limit(1)
+          .maybeSingle()
+      }
+
+      if (!hidup) return
+      if (respons.error) {
+        console.warn('Gagal memuat skor terakhir:', respons.error)
+        setHasilTerakhir(null)
+        return
+      }
+      setHasilTerakhir(respons.data ?? null)
+    }
+
+    void muatSkorTerakhir().catch((err) => {
+      if (!hidup) return
+      console.warn('Gagal memuat skor terakhir:', err)
+      setHasilTerakhir(null)
+    })
+    return () => { hidup = false }
+  }, [userId, preview])
+
   const materiBerikut = useMemo(
     () => daftarMateri.find((m) => !materiDibaca.includes(m.id)) ?? null,
     [daftarMateri, materiDibaca],
   )
   const semuaMateriDibaca = totalMateri > 0 && !materiBerikut
-  const daftarSkor = skorLatihan(skor)
-  const skorTerakhir = daftarSkor.length
-    ? hitungNilaiSkor(daftarSkor[daftarSkor.length - 1])
-    : null
+  const skorTerakhir = labelSkorAkhir(hasilTerakhir)
   const nama = profil?.nama || profil?.username || 'Siswa'
 
   return (
@@ -237,8 +278,8 @@ export default function Dashboard() {
               <p className="text-lg font-extrabold text-navy-900">{soalSesi}</p>
               <p className="text-[10px] font-semibold text-slate-500">Soal sesi ini</p>
             </div>
-            <div title="Skor pengumpulan latihan terakhir (0–100)">
-              <p className="text-lg font-extrabold text-navy-900">{skorTerakhir ?? '—'}</p>
+            <div title="Poin pengumpulan latihan terakhir (poin didapat/poin maks)">
+              <p className="text-lg font-extrabold text-navy-900">{skorTerakhir}</p>
               <p className="text-[10px] font-semibold text-slate-500">Skor</p>
             </div>
           </div>
