@@ -558,7 +558,10 @@ export default function LatihanSoal() {
 
             <div className="grid gap-4 lg:grid-cols-2">
               {SOAL_ESSAY.map((s, i) => (
-                <Card key={s.id} className="flex flex-col p-5">
+                <Card
+                  key={s.id}
+                  className={`flex flex-col p-5 ${SOAL_ESSAY.length % 2 === 1 && i === SOAL_ESSAY.length - 1 ? 'lg:col-span-2' : ''}`}
+                >
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge tone="ungu" className="bg-violet-50">Essay {i + 1}</Badge>
                     <Badge tone="abu">{Number(s.poin) > 0 ? Math.round(Number(s.poin)) : 1} poin</Badge>
