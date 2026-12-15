@@ -6,7 +6,6 @@ import {
   Atom,
   BookOpen,
   Bot,
-  ChartNoAxesCombined,
   ClipboardList,
   Eye,
   House,
@@ -30,7 +29,6 @@ const MENU_SISWA = [
   { to: '/simulasi', label: 'Simulasi', icon: SlidersHorizontal },
   { to: '/latihan', label: 'Soal', icon: ClipboardList },
   { to: '/tanya-ai', label: 'Tanya AI', icon: Bot },
-  { to: '/progress', label: 'Progress Belajar', icon: ChartNoAxesCombined },
 ]
 
 const MENU_ADMIN = [

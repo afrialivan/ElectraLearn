@@ -8,7 +8,6 @@ import {
   TrendingUp,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import RiwayatAktivitas from '../components/RiwayatAktivitas'
 import { Card, PageHeader, ProgressBar } from '../components/ui'
 import { useAuth } from '../lib/authContext'
 import { useMateri } from '../lib/materiContext'
@@ -40,7 +39,6 @@ export default function Dashboard() {
     totalMateri,
     soalDikerjakan,
     skor,
-    aktivitas,
   } = useProgress()
 
   const [sesiAktif, setSesiAktif] = useState(null)
@@ -204,33 +202,8 @@ export default function Dashboard() {
               <p className="text-[10px] font-semibold text-slate-500">Rata-rata</p>
             </div>
           </div>
-
-          <Link
-            to="/progress"
-            className="mt-5 inline-flex items-center gap-1 text-xs font-extrabold text-brand-600 hover:text-brand-800"
-          >
-            Lihat detail progress <ArrowRight size={13} />
-          </Link>
         </Card>
       </div>
-
-      <Card className="p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-extrabold text-navy-900">Aktivitas terakhir</h2>
-            <p className="mt-0.5 text-[11px] text-slate-500">Empat catatan terbaru</p>
-          </div>
-          <Link
-            to="/progress"
-            className="inline-flex items-center gap-1 text-xs font-extrabold text-brand-600 hover:text-brand-800"
-          >
-            Lihat semua <ArrowRight size={13} />
-          </Link>
-        </div>
-        <div className="mt-5">
-          <RiwayatAktivitas aktivitas={aktivitas} batas={4} />
-        </div>
-      </Card>
     </div>
   )
 }

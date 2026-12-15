@@ -28,16 +28,3 @@ export function hitungRataSkor(skor = []) {
   const total = daftar.reduce((jumlah, s) => jumlah + hitungNilaiSkor(s), 0)
   return Math.round(total / daftar.length)
 }
-
-export function rapikanDetailAktivitas(aktivitas) {
-  const detail = aktivitas?.detail ?? ''
-  if (aktivitas?.jenis !== 'skor') return detail
-
-  const cocok = /^Menyimpan skor (\d+)\/(\d+)$/.exec(detail)
-  if (!cocok) return detail
-
-  const skor = Number(cocok[1])
-  const total = Number(cocok[2]) || 100
-  const nilai = skor > total ? skor : Math.round((skor / total) * 100)
-  return `Menyimpan nilai ${Math.min(100, nilai)}`
-}

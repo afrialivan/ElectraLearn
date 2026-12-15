@@ -12,7 +12,6 @@ import Spektrum from './pages/Spektrum'
 import Simulasi from './pages/Simulasi'
 import LatihanSoal from './pages/LatihanSoal'
 import TanyaAI from './pages/TanyaAI'
-import Progress from './pages/Progress'
 import Login from './pages/Login'
 import AdminDashboard from './pages/admin/AdminDashboard'
 
@@ -33,7 +32,6 @@ export default function App() {
                   <Route path="simulasi" element={<Simulasi />} />
                   <Route path="latihan" element={<LatihanSoal />} />
                   <Route path="tanya-ai" element={<TanyaAI />} />
-                  <Route path="progress" element={<Progress />} />
                 </Route>
                 <Route element={<RequireAdmin><Outlet /></RequireAdmin>}>
                   <Route path="admin" element={<AdminDashboard />} />

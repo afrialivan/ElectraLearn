@@ -636,7 +636,7 @@ export default function LatihanSoal() {
               ) : (
                 <div className="flex flex-wrap gap-2">
                   {preview && <Tombol onClick={ulangi} variant="sekunder" icon={RotateCcw}>Ulangi</Tombol>}
-                  <Tombol to="/progress" icon={ArrowRight}>Lihat Progress</Tombol>
+                  <Tombol to="/dashboard" icon={ArrowRight}>Kembali ke Dashboard</Tombol>
                 </div>
               )}
             </div>
