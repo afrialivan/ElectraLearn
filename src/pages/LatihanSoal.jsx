@@ -308,23 +308,14 @@ export default function LatihanSoal() {
       setHasilTersimpan({ ...dataHasil, dikumpulkan_pada: new Date().toISOString() })
       setSudahKirim(true)
       catatSoal(Object.keys(pilihan).length + Object.keys(hasil).length)
-      if (penilaian.poinObjektifMaks) {
+      if (penilaian.poinMaks) {
         simpanSkor({
-          skor: penilaian.poinObjektif,
-          total: penilaian.poinObjektifMaks,
-          jenis: 'objektif',
+          skor: penilaian.poinDidapat,
+          total: penilaian.poinMaks,
+          jenis: 'sesi',
+          sesi: sesiAktif?.nama ?? 'Latihan',
+          essayDinilai: Object.keys(hasil).length > 0,
         })
-      }
-      for (const soal of SOAL_ESSAY) {
-        const rincian = penilaian.rincian.essay[soal.id]
-        if (rincian && rincian.skor !== null) {
-          simpanSkor({
-            skor: rincian.didapat,
-            total: rincian.poin,
-            jenis: 'essay',
-            topik: soal.topik,
-          })
-        }
       }
     } catch (err) {
       const pesan = String(err?.message ?? '')

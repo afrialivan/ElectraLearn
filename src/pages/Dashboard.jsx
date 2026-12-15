@@ -1,140 +1,236 @@
+import { useEffect, useMemo, useState } from 'react'
 import {
   ArrowRight,
   BookOpen,
-  Bot,
   ClipboardList,
-  SlidersHorizontal,
+  Play,
   Sparkles,
   TrendingUp,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { useProgress } from '../lib/progress'
-import { hitungNilaiSkor } from '../lib/skor'
+import RiwayatAktivitas from '../components/RiwayatAktivitas'
 import { Card, PageHeader, ProgressBar } from '../components/ui'
+import { useAuth } from '../lib/authContext'
+import { useMateri } from '../lib/materiContext'
+import { usePreview } from '../lib/previewContext'
+import { useProgress } from '../lib/progress'
+import { soalDariSesi } from '../lib/sesi'
+import { hitungRataSkor } from '../lib/skor'
+import { supabase } from '../lib/supabase'
 
-const MENU = [
-  { to: '/materi', label: 'Materi', desc: 'Submateri lengkap', icon: BookOpen, tone: 'bg-brand-50 text-brand-600' },
-  { to: '/simulasi', label: 'Simulasi', desc: 'Eksperimen frekuensi', icon: SlidersHorizontal, tone: 'bg-cyan-50 text-cyan-600' },
-  { to: '/latihan', label: 'Latihan Soal', desc: 'Objektif & essay', icon: ClipboardList, tone: 'bg-violet-50 text-violet-600' },
-  { to: '/tanya-ai', label: 'Tanya AI', desc: 'Tutor pendamping', icon: Bot, tone: 'bg-emerald-50 text-emerald-600' },
-  { to: '/progress', label: 'Progress Belajar', desc: 'Lihat perkembanganmu', icon: TrendingUp, tone: 'bg-amber-50 text-amber-600' },
-]
+function waktuMulai(iso) {
+  if (!iso) return ''
+  const tanggal = new Date(iso)
+  if (Number.isNaN(tanggal.getTime())) return ''
+  return tanggal.toLocaleString('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
 
 export default function Dashboard() {
-  const { persentase, materiDibaca, totalMateri, soalDikerjakan, skor } = useProgress()
-  const rataSkor = skor.length
-    ? Math.round(skor.reduce((a, s) => a + hitungNilaiSkor(s), 0) / skor.length)
-    : 0
-  const essayDinilai = skor.some((s) => s.jenis === 'essay')
-  const langkahBerikutnya = persentase.materi < 100
-    ? {
-        to: '/materi',
-        judul: 'Lanjutkan materi',
-        deskripsi: `${materiDibaca.length} dari ${totalMateri} submateri sudah dibaca.`,
+  const { profil } = useAuth()
+  const { preview } = usePreview()
+  const { daftarMateri } = useMateri()
+  const {
+    persentase,
+    materiDibaca,
+    totalMateri,
+    soalDikerjakan,
+    skor,
+    aktivitas,
+  } = useProgress()
+
+  const [sesiAktif, setSesiAktif] = useState(null)
+  const kelas = profil?.kelas ?? null
+
+  // Sesi aktif bisa dimulai guru kapan saja; cek ulang tiap 30 detik.
+  useEffect(() => {
+    if (!supabase) return
+    let hidup = true
+
+    const muatSesi = async () => {
+      const { data, error } = await supabase
+        .from('sesi_latihan')
+        .select('id,nama,kelas,status,dimulai_pada,poin_maks,soal')
+        .eq('status', 'aktif')
+        .limit(1)
+        .maybeSingle()
+
+      if (!hidup) return
+      if (error) {
+        console.warn('Gagal memuat sesi aktif:', error)
+        return
       }
-    : persentase.latihan < 100
-      ? {
-          to: '/latihan',
-          judul: 'Kerjakan latihan soal',
-          deskripsi: 'Selesaikan soal objektif untuk menguatkan pemahamanmu.',
-        }
-      : !essayDinilai
-        ? {
-            to: '/latihan',
-            judul: 'Coba soal essay',
-            deskripsi: 'Dapatkan feedback dari AI untuk jawabanmu.',
-          }
-        : {
-            to: '/progress',
-            judul: 'Lihat progress belajar',
-            deskripsi: 'Semua langkah utama sudah selesai. Cek perkembanganmu.',
-          }
+      const cocok = data && (preview || data.kelas === null || data.kelas === undefined || data.kelas === kelas)
+      setSesiAktif(cocok ? data : null)
+    }
+
+    void muatSesi()
+    const timer = setInterval(muatSesi, 30000)
+    return () => {
+      hidup = false
+      clearInterval(timer)
+    }
+  }, [kelas, preview])
+
+  const materiBerikut = useMemo(
+    () => daftarMateri.find((m) => !materiDibaca.includes(m.id)) ?? null,
+    [daftarMateri, materiDibaca],
+  )
+  const semuaMateriDibaca = totalMateri > 0 && !materiBerikut
+  const rataSkor = hitungRataSkor(skor)
+  const nama = profil?.nama || profil?.username || 'Siswa'
 
   return (
-    <div>
+    <div className="space-y-6">
       <PageHeader
-        kicker="Ruang Belajar Murid"
-        judul="Dashboard Belajar"
-        deskripsi="Selamat datang di ElectraLearn! Lanjutkan perjalananmu memahami gelombang elektromagnetik. Setiap langkah kecil yang kamu ambil tercatat di sini."
+        kicker={`Ruang Belajar Murid${kelas ? ` · Kelas ${kelas}` : ''}`}
+        judul={`Halo, ${nama}`}
+        deskripsi="Berikut langkah belajar berikutnya dan ringkasan perkembanganmu."
         icon={Sparkles}
-        aksi={<Link to="/materi" className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-brand-700">Lanjutkan Belajar <ArrowRight size={16} /></Link>}
       />
 
-      <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
-        <div className="space-y-6">
-          <Card className="overflow-hidden">
-            <div className="bg-navy-900 px-6 py-5 text-white">
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-cyan-200">Progres Keseluruhan</p>
-              <div className="mt-2 flex items-end gap-3">
-                <span className="text-4xl font-extrabold">{persentase.keseluruhan}%</span>
-                <span className="pb-1 text-xs text-brand-200"> dari seluruh aktivitas belajar</span>
+      {sesiAktif && (
+        <Card className="overflow-hidden border-emerald-200 bg-gradient-to-br from-emerald-600 to-cyan-600 text-white">
+          <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-bold ring-1 ring-inset ring-white/25">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />
+                  Sesi aktif
+                </span>
+                <span className="text-[11px] font-semibold text-emerald-100">Guru sudah memulai latihan</span>
               </div>
+              <h2 className="mt-2 truncate text-lg font-extrabold">{sesiAktif.nama}</h2>
+              <p className="mt-1 text-xs text-emerald-100">
+                {sesiAktif.kelas ? `Kelas ${sesiAktif.kelas}` : 'Semua kelas'} ·{' '}
+                {soalDariSesi(sesiAktif).length} soal · {sesiAktif.poin_maks ?? 0} poin
+                {sesiAktif.dimulai_pada ? ` · Mulai ${waktuMulai(sesiAktif.dimulai_pada)}` : ''}
+              </p>
             </div>
-            <div className="grid gap-5 p-6 sm:grid-cols-2">
-              <ProgressBar nilai={persentase.materi} label="Materi dibaca" sublabel={`${materiDibaca.length} dari ${totalMateri} submateri`} />
-              <ProgressBar nilai={persentase.simulasi} label="Simulasi" sublabel="Target 3 kali penggunaan" warna="cyan" />
-              <ProgressBar nilai={persentase.latihan} label="Latihan objektif" sublabel={`${soalDikerjakan} soal dikerjakan`} warna="ungu" />
-              <ProgressBar nilai={persentase.essay} label="Essay sudah dinilai" sublabel={essayDinilai ? 'Sudah ada feedback' : 'Belum ada feedback'} warna="hijau" />
-            </div>
-          </Card>
-
-          <div>
-            <h2 className="mb-3 text-sm font-extrabold text-navy-900">Menu Pembelajaran</h2>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              {MENU.map(({ to, label, desc, icon: Icon, tone }) => (
-                <Link key={to} to={to} className="group">
-                  <Card className="flex h-full items-center gap-3 p-4 transition hover:-translate-y-0.5 hover:border-brand-300">
-                    <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${tone}`}>
-                      <Icon size={19} />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-sm font-extrabold text-navy-900 group-hover:text-brand-700">{label}</p>
-                      <p className="truncate text-[11px] text-slate-500">{desc}</p>
-                    </div>
-                    <ArrowRight size={15} className="ml-auto shrink-0 text-slate-300 group-hover:text-brand-500" />
-                  </Card>
-                </Link>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <div className="space-y-6">
-          <div className="grid grid-cols-2 gap-3">
-            <Card className="p-4">
-              <p className="text-xs font-semibold text-slate-500">Total soal dikerjakan</p>
-              <p className="mt-1 text-2xl font-extrabold text-navy-900">{soalDikerjakan}</p>
-              <p className="mt-1 text-[10px] text-slate-400">Termasuk percobaan ulang</p>
-            </Card>
-            <Card className="p-4">
-              <p className="text-xs font-semibold text-slate-500">Rata-rata nilai</p>
-              <p className="mt-1 text-2xl font-extrabold text-brand-600">{rataSkor}</p>
-              <p className="mt-1 text-[10px] text-slate-400">Skala 0–100</p>
-            </Card>
-          </div>
-
-          <Card className="p-5">
-            <div className="mb-3 flex items-center gap-2">
-              <Sparkles size={17} className="text-brand-600" />
-              <h2 className="text-sm font-extrabold text-navy-900">Langkah berikutnya</h2>
-            </div>
-            <p className="text-sm font-extrabold text-navy-900">{langkahBerikutnya.judul}</p>
-            <p className="mt-1 text-[11px] leading-relaxed text-slate-500">{langkahBerikutnya.deskripsi}</p>
-            <Link to={langkahBerikutnya.to} className="mt-3 inline-flex items-center gap-1 text-xs font-extrabold text-brand-600">
-              Mulai sekarang <ArrowRight size={13} />
+            <Link
+              to="/latihan"
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-extrabold text-emerald-700 transition hover:bg-emerald-50"
+            >
+              <Play size={16} fill="currentColor" /> Kerjakan sekarang
             </Link>
-          </Card>
+          </div>
+        </Card>
+      )}
 
-          <Card className="border-brand-200 bg-gradient-to-br from-brand-50 to-white p-5">
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-600 text-white"><Bot size={19} /></span>
-            <h3 className="mt-3 text-sm font-extrabold text-navy-900">Ada yang bikin bingung?</h3>
-            <p className="mt-1 text-xs leading-relaxed text-slate-600">
-              Tanya AI kapan saja. Tutor kami menjelaskan pelan-pelan dan tidak langsung memberi jawaban akhir.
+      <div className="grid items-start gap-6 lg:grid-cols-[1.55fr_1fr]">
+        <Card className="overflow-hidden">
+          <div className="border-b border-slate-100 bg-navy-900 px-6 py-5 text-white">
+            <p className="flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-[0.18em] text-cyan-200">
+              {materiBerikut ? <BookOpen size={14} /> : <ClipboardList size={14} />}
+              {materiBerikut ? 'Materi berikutnya' : semuaMateriDibaca ? 'Latihan soal' : 'Mulai belajar'}
             </p>
-            <Link to="/tanya-ai" className="mt-3 inline-flex items-center gap-1 text-xs font-extrabold text-brand-600">Tanya AI sekarang <ArrowRight size={13} /></Link>
-          </Card>
-        </div>
+            <h2 className="mt-2 line-clamp-2 text-xl font-extrabold leading-snug">
+              {materiBerikut
+                ? materiBerikut.judul
+                : semuaMateriDibaca
+                  ? 'Uji pemahamanmu dengan latihan'
+                  : 'Belum ada materi'}
+            </h2>
+            <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-brand-100/90">
+              {materiBerikut
+                ? materiBerikut.ringkasan || 'Lanjutkan dari bagian yang belum kamu baca.'
+                : semuaMateriDibaca
+                  ? 'Semua materi sudah dibaca. Kerjakan soal untuk melihat sejauh mana pemahamanmu.'
+                  : 'Materi akan muncul di sini setelah guru menambahkannya.'}
+            </p>
+          </div>
+          <div className="p-6">
+            {materiBerikut ? (
+              <>
+                <ProgressBar
+                  nilai={persentase.materi}
+                  label="Materi dibaca"
+                  sublabel={`${materiDibaca.length} dari ${totalMateri} submateri`}
+                />
+                <Link
+                  to={`/materi?buka=${materiBerikut.id}`}
+                  className="mt-5 inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-brand-700"
+                >
+                  Buka materi <ArrowRight size={16} />
+                </Link>
+              </>
+            ) : semuaMateriDibaca ? (
+              <Link
+                to="/latihan"
+                className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-brand-700"
+              >
+                <ClipboardList size={16} /> Kerjakan latihan <ArrowRight size={16} />
+              </Link>
+            ) : (
+              <p className="text-xs text-slate-500">
+                Sambil menunggu, kamu bisa membuka menu lain lewat navigasi di samping.
+              </p>
+            )}
+          </div>
+        </Card>
+
+        <Card className="p-6">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-brand-600">
+                Progress keseluruhan
+              </p>
+              <p className="mt-1 text-4xl font-extrabold text-navy-900">{persentase.keseluruhan}%</p>
+            </div>
+            <span className="grid h-11 w-11 place-items-center rounded-xl bg-brand-50 text-brand-600">
+              <TrendingUp size={20} />
+            </span>
+          </div>
+
+          <ProgressBar nilai={persentase.keseluruhan} className="mt-4" />
+
+          <div className="mt-5 grid grid-cols-3 gap-2 border-t border-slate-100 pt-4 text-center">
+            <div>
+              <p className="text-lg font-extrabold text-navy-900">
+                {materiDibaca.length}<span className="text-xs text-slate-400">/{totalMateri}</span>
+              </p>
+              <p className="text-[10px] font-semibold text-slate-500">Materi</p>
+            </div>
+            <div>
+              <p className="text-lg font-extrabold text-navy-900">{soalDikerjakan}</p>
+              <p className="text-[10px] font-semibold text-slate-500">Soal</p>
+            </div>
+            <div>
+              <p className="text-lg font-extrabold text-navy-900">{rataSkor ?? '—'}</p>
+              <p className="text-[10px] font-semibold text-slate-500">Rata-rata</p>
+            </div>
+          </div>
+
+          <Link
+            to="/progress"
+            className="mt-5 inline-flex items-center gap-1 text-xs font-extrabold text-brand-600 hover:text-brand-800"
+          >
+            Lihat detail progress <ArrowRight size={13} />
+          </Link>
+        </Card>
       </div>
+
+      <Card className="p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-extrabold text-navy-900">Aktivitas terakhir</h2>
+            <p className="mt-0.5 text-[11px] text-slate-500">Empat catatan terbaru</p>
+          </div>
+          <Link
+            to="/progress"
+            className="inline-flex items-center gap-1 text-xs font-extrabold text-brand-600 hover:text-brand-800"
+          >
+            Lihat semua <ArrowRight size={13} />
+          </Link>
+        </div>
+        <div className="mt-5">
+          <RiwayatAktivitas aktivitas={aktivitas} batas={4} />
+        </div>
+      </Card>
     </div>
   )
 }

@@ -156,7 +156,9 @@ export function ProgressProvider({ children }) {
       : 0
     const simulasi = Math.min(100, Math.round((data.simulasiDipakai / 3) * 100))
     const latihan = Math.min(100, Math.round((data.soalDikerjakan / 8) * 100))
-    const essay = data.skor.length > 0 ? 100 : 0
+    const essay = data.skor.some(
+      (s) => s?.jenis === 'essay' || (s?.jenis === 'sesi' && s.essayDinilai),
+    ) ? 100 : 0
     const keseluruhan = Math.round((materi + simulasi + latihan + essay) / 4)
     return { materi, simulasi, latihan, essay, keseluruhan }
   }, [data, daftarMateri.length, materiDibacaValid.length])
