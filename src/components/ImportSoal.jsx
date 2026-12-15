@@ -79,7 +79,9 @@ export default function ImportSoal({ buka, tutup, sesi, onImport, memuat = false
     }
     const existingIds = new Set(soalExisting.map((s) => s.id))
     const filteredBaru = soalBaru.filter((s) => !existingIds.has(s.id))
-    return modeGabung === 'tambah' ? [...soalExisting, ...filteredBaru] : soalExisting
+    // 'tambah' dan 'pilih' sama-sama menambahkan; soalDiPilih sudah disaring
+    // sesuai centang pada mode pilih.
+    return [...soalExisting, ...filteredBaru]
   }
 
   const konversiSoal = (soalSumber, isBank) => {
