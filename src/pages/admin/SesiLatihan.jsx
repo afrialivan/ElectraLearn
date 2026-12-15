@@ -455,27 +455,13 @@ export default function SesiLatihanPage() {
               </div>
               <div className="flex flex-wrap gap-2">
                 {sesiDetail.status === 'draft' && (
-                  <>
-                    <button
-                      onClick={() => setImportOpen(true)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-3 py-2 text-[11px] font-bold text-slate-600"
-                    >
-                      <Copy size={13} /> Impor Soal
-                    </button>
-                    <button
-                      onClick={() => setModalTambahBuka(true)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-brand-50 px-3 py-2 text-[11px] font-bold text-brand-700"
-                    >
-                      <Plus size={13} /> Tambah Soal
-                    </button>
-                    <button
-                      onClick={() => void mulaiSesiTarget(sesiDetail)}
-                      disabled={memproses || soalDetail.length === 0}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-[11px] font-bold text-white disabled:opacity-60"
-                    >
-                      <Play size={13} /> Mulai Sesi
-                    </button>
-                  </>
+                  <button
+                    onClick={() => void mulaiSesiTarget(sesiDetail)}
+                    disabled={memproses || soalDetail.length === 0}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-[11px] font-bold text-white disabled:opacity-60"
+                  >
+                    <Play size={13} /> Mulai Sesi
+                  </button>
                 )}
                 {sesiDetail.status === 'aktif' && (
                   <>
@@ -571,15 +557,28 @@ export default function SesiLatihanPage() {
               <h3 className="text-sm font-extrabold text-navy-900">
                 Soal Sesi <span className="text-slate-400">({soalDetail.length} soal · {poinDetail} poin)</span>
               </h3>
-              {sesiDetail.status === 'draft' && soalDetail.length > 0 && (
-                <span className="text-[10px] text-slate-400">Urutan ini yang dilihat siswa</span>
+              {sesiDetail.status === 'draft' && (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    onClick={() => setImportOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-3 py-2 text-[11px] font-bold text-slate-600 hover:bg-slate-200"
+                  >
+                    <Copy size={13} /> Impor Soal
+                  </button>
+                  <button
+                    onClick={() => setModalTambahBuka(true)}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-brand-50 px-3 py-2 text-[11px] font-bold text-brand-700 hover:bg-brand-100"
+                  >
+                    <Plus size={13} /> Tambah Soal
+                  </button>
+                </div>
               )}
             </div>
 
             {soalDetail.length === 0 ? (
               <p className="mt-3 rounded-xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500">
                 {sesiDetail.status === 'draft'
-                  ? <>Belum ada soal. Klik <b>Tambah Soal</b> atau <b>Impor Soal</b> di atas.</>
+                  ? <>Belum ada soal. Gunakan tombol <b>Tambah Soal</b> atau <b>Impor Soal</b> di kanan atas.</>
                   : 'Sesi ini tidak memiliki soal.'}
               </p>
             ) : (
