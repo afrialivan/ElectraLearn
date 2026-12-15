@@ -235,16 +235,27 @@ export default function SesiLatihanPage() {
   }
 
   const updateSoalSesi = async (soalBaru) => {
-    if (!sesiDetail) return
+    if (!sesiDetail) throw new Error('Sesi tidak ditemukan. Muat ulang halaman lalu coba lagi.')
     const soalUrut = urutkanSoal(soalBaru)
     const poinMaks = hitungPoinMaks(soalUrut)
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('sesi_latihan')
       .update({ soal: soalUrut, poin_maks: poinMaks, updated_at: new Date().toISOString() })
       .eq('id', sesiDetail.id)
-    if (error) throw error
+      .select('id,soal,poin_maks,status')
+      .single()
+    if (error) {
+      if (error.code === 'PGRST116') {
+        throw new Error('Sesi tidak ditemukan atau tidak bisa diubah. Muat ulang halaman lalu coba lagi.')
+      }
+      throw error
+    }
+    if (!data) {
+      throw new Error('Sesi tidak ditemukan atau tidak bisa diubah. Muat ulang halaman lalu coba lagi.')
+    }
+    // Pakai baris hasil update supaya kartu Soal Sesi langsung akurat.
+    setSesiList((prev) => prev.map((s) => (s.id === data.id ? { ...s, ...data } : s)))
     setNotif({ jenis: 'sukses', teks: `Soal disimpan (${soalUrut.length} soal, ${poinMaks} poin).` })
-    await muat()
   }
 
   const simpanSoalBaru = async ({ id, jenis, data }) => {
@@ -284,8 +295,14 @@ export default function SesiLatihanPage() {
     }
   }
 
-  const onImport = async (soalHasil) => {
+  const onImport = async (soalHasil, _poinMaks, info) => {
     await updateSoalSesi(soalHasil)
+    if (info?.dilewati > 0) {
+      setNotif({
+        jenis: 'sukses',
+        teks: `${info.ditambah} soal ditambahkan, ${info.dilewati} dilewati karena sudah ada di sesi.`,
+      })
+    }
   }
 
   const mulaiSesiTarget = async (target) => {

@@ -40,7 +40,7 @@ export default function ImportSoal({ buka, tutup, sesi, onImport, memuat = false
     return () => { aktif = false }
   }, [buka, sesi.id])
 
-  const soalTarget = sesi?.soal ?? []
+  const soalTarget = Array.isArray(sesi?.soal) ? sesi.soal : []
 
   const sumberData = sumber === 'bank' ? bankSoal : sesiLain.find((s) => s.id === sesiSumberId)
   const soalSumber = sumber === 'bank'
@@ -90,6 +90,10 @@ export default function ImportSoal({ buka, tutup, sesi, onImport, memuat = false
   }
 
   const prosesImpor = async () => {
+    if (sesi?.status && sesi.status !== 'draft') {
+      setNotif({ jenis: 'gagal', teks: 'Sesi ini sudah dimulai/selesai, jadi soal terkunci. Muat ulang daftar sesi lalu coba lagi.' })
+      return
+    }
     if (!sesiSumberId && sumber === 'sesi' && soalSumberView.length) {
       setNotif({ jenis: 'gagal', teks: 'Pilih sesi sumber.' })
       return
@@ -109,11 +113,23 @@ export default function ImportSoal({ buka, tutup, sesi, onImport, memuat = false
     const soalGabung = gabungSoal(soalTarget, soalBaru, mode)
     const soalUrut = urutkanSoal(soalGabung)
 
+    // Hitung yang benar-benar masuk, bukan jumlah soal sumber.
+    const jumlahSebelum = mode === 'ganti' ? 0 : soalTarget.length
+    const ditambah = soalUrut.length - jumlahSebelum
+    const dilewati = mode === 'ganti' ? 0 : soalDipilih.length - ditambah
+
+    if (ditambah === 0) {
+      setNotif({
+        jenis: 'info',
+        teks: 'Semua soal dari sumber ini sudah ada di sesi. Tidak ada yang ditambahkan.',
+      })
+      return
+    }
+
     const poinMaks = hitungPoinMaks(soalUrut)
 
     try {
-      await onImport(soalUrut, poinMaks)
-      setNotif({ jenis: 'sukses', teks: `${soalBaru.length} soal diimpor. Total: ${soalUrut.length} soal (${poinMaks} poin).` })
+      await onImport(soalUrut, poinMaks, { ditambah, dilewati })
       setPilihIds(new Set())
       tutup()
     } catch (err) {
@@ -257,7 +273,13 @@ export default function ImportSoal({ buka, tutup, sesi, onImport, memuat = false
           )}
 
           {notif && (
-            <div className={`rounded-xl px-4 py-3 text-xs font-semibold ${notif.jenis === 'sukses' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
+            <div className={`rounded-xl px-4 py-3 text-xs font-semibold ${
+              notif.jenis === 'sukses'
+                ? 'bg-emerald-50 text-emerald-700'
+                : notif.jenis === 'info'
+                  ? 'bg-amber-50 text-amber-700'
+                  : 'bg-rose-50 text-rose-700'
+            }`}>
               {notif.teks}
             </div>
           )}
