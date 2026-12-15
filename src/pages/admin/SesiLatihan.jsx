@@ -135,9 +135,15 @@ export default function SesiLatihanPage() {
       qSiswa,
       supabase.from('hasil_latihan').select('user_id').eq('sesi_id', target.id),
     ])
-    const total = siswaRes.data?.length ?? 0
     const sudahU = new Set((hasilRes.data ?? []).map((h) => h.user_id))
-    return { total, sudah: sudahU.size, belum: Math.max(0, total - sudahU.size) }
+    // Total = gabungan siswa target + yang sudah mengumpulkan, agar angka
+    // tetap konsisten walau siswa sudah pindah kelas/nonaktif setelah ujian.
+    const gabungan = new Set([...(siswaRes.data ?? []).map((p) => p.id), ...sudahU])
+    return {
+      total: gabungan.size,
+      sudah: sudahU.size,
+      belum: Math.max(0, gabungan.size - sudahU.size),
+    }
   }, [])
 
   useEffect(() => {
@@ -349,16 +355,44 @@ export default function SesiLatihanPage() {
   }, [hitungBelumKumpul, muat])
 
   const hapusSesi = async (target) => {
-    const konfirmasi = target.status === 'draft'
-      ? `Hapus draft sesi "${target.nama}"?`
-      : `Hapus sesi "${target.nama}"? Hasil siswa pada sesi ini juga harus dihapus dulu agar tidak terblokir.`
-    if (!window.confirm(konfirmasi)) return
-    setMemproses(true)
-    setNotif(null)
     try {
+      const { count } = await supabase
+        .from('hasil_latihan')
+        .select('*', { count: 'exact', head: true })
+        .eq('sesi_id', target.id)
+      const jumlah = count ?? 0
+      const peringatanAktif = target.status === 'aktif'
+        ? ' Sesi ini sedang aktif; siswa akan langsung kehilangan akses.'
+        : ''
+      const konfirmasi = jumlah > 0
+        ? `Hapus sesi "${target.nama}" beserta ${jumlah} jawaban siswa? Tindakan ini permanen.${peringatanAktif}`
+        : `Hapus sesi "${target.nama}"?${peringatanAktif}`
+      if (!window.confirm(konfirmasi)) return
+
+      setMemproses(true)
+      setNotif(null)
+
+      if (jumlah > 0) {
+        const { error: errHasil } = await supabase
+          .from('hasil_latihan')
+          .delete()
+          .eq('sesi_id', target.id)
+        if (errHasil) throw errHasil
+      }
+
       const { error } = await supabase.from('sesi_latihan').delete().eq('id', target.id)
-      if (error) throw error
-      setNotif({ jenis: 'sukses', teks: `Sesi "${target.nama}" dihapus.` })
+      if (error) {
+        if (error.code === '23503') {
+          throw new Error(`Sesi "${target.nama}" masih punya jawaban siswa. Coba reset jawaban siswa di tab Hasil, lalu hapus lagi.`)
+        }
+        throw error
+      }
+      setNotif({
+        jenis: 'sukses',
+        teks: jumlah > 0
+          ? `Sesi "${target.nama}" dan ${jumlah} jawaban siswa dihapus.`
+          : `Sesi "${target.nama}" dihapus.`,
+      })
       if (sesiId === target.id) kembali()
       await muat()
     } catch (err) {
@@ -491,7 +525,7 @@ export default function SesiLatihanPage() {
               <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 px-4 py-3">
                 <Badge tone="hijau">{hitungDetail.sudah} sudah mengumpulkan</Badge>
                 <Badge tone={hitungDetail.belum ? 'merah' : 'abu'}>{hitungDetail.belum} belum</Badge>
-                <span className="text-[11px] text-slate-500">dari {hitungDetail.total} siswa target</span>
+                <span className="text-[11px] text-slate-500">dari {hitungDetail.total} siswa</span>
               </div>
             )}
           </Card>
