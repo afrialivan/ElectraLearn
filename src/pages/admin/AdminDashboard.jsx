@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import * as XLSX from 'xlsx'
-import { FileSpreadsheet, KeyRound, Pencil, Plus, Trash2, Users } from 'lucide-react'
+import { FileSpreadsheet, KeyRound, Pencil, Plus, Search, Trash2, Users, X } from 'lucide-react'
 import { aturSiswa, buatSiswa, hapusSiswa, importSiswa } from '../../lib/adminApi'
-import { ambilDaftarKelas, cariKelas, hapusKelas, renameKelas, tambahKelas } from '../../lib/kelas'
+import { ambilDaftarKelas, bandingKelas, cariKelas, hapusKelas, renameKelas, tambahKelas } from '../../lib/kelas'
 import { useAuth } from '../../lib/authContext'
 import { supabase } from '../../lib/supabase'
 import { Badge, Card, PageHeader } from '../../components/ui'
@@ -30,6 +30,7 @@ export default function AdminDashboard() {
   const [siswa, setSiswa] = useState([])
   const [daftarKelas, setDaftarKelas] = useState([])
   const [filterKelas, setFilterKelas] = useState('semua')
+  const [cari, setCari] = useState('')
   const [kelasBaru, setKelasBaru] = useState('')
   const [kelasFormBaru, setKelasFormBaru] = useState('')
   const [editKelasId, setEditKelasId] = useState(null)
@@ -151,18 +152,32 @@ export default function AdminDashboard() {
     const nama = daftarKelas.map((k) => k.nama)
     const ekstra = [...new Set(siswa.map((s) => s.kelas).filter(Boolean))]
       .filter((n) => !nama.includes(n))
-      .sort()
+      .sort(bandingKelas)
     return [...nama, ...ekstra]
   }, [daftarKelas, siswa])
 
   const nilaiFilter = opsiFilterKelas.includes(filterKelas) ? filterKelas : 'semua'
 
+  const kataCari = useMemo(
+    () => cari.trim().toLowerCase().split(/\s+/).filter(Boolean),
+    [cari],
+  )
+
+  /** Saring siswa berdasarkan NIS (username), nama, dan kelas sekaligus. */
+  const siswaTersaring = useMemo(() => {
+    const perKelas = nilaiFilter === 'semua' ? siswa : siswa.filter((s) => s.kelas === nilaiFilter)
+    if (!kataCari.length) return perKelas
+    return perKelas.filter((s) => {
+      const teks = `${s.username ?? ''} ${s.nama ?? ''} ${s.kelas ?? ''}`.toLowerCase()
+      return kataCari.every((kata) => teks.includes(kata))
+    })
+  }, [siswa, nilaiFilter, kataCari])
+
   const grupSiswa = useMemo(() => {
-    const sumber = nilaiFilter === 'semua' ? siswa : siswa.filter((s) => s.kelas === nilaiFilter)
     const grup = daftarKelas.map((k) => ({ nama: k.nama, anggota: [] }))
     const peta = new Map(grup.map((g) => [g.nama, g]))
     const tanpa = []
-    for (const s of sumber) {
+    for (const s of siswaTersaring) {
       const g = s.kelas ? peta.get(s.kelas) : null
       if (g) g.anggota.push(s)
       else if (s.kelas) {
@@ -172,10 +187,12 @@ export default function AdminDashboard() {
         peta.set(s.kelas, baru)
       } else tanpa.push(s)
     }
-    const hasilGrup = grup.filter((g) => g.anggota.length > 0)
+    const hasilGrup = grup
+      .filter((g) => g.anggota.length > 0)
+      .sort((a, b) => bandingKelas(a.nama, b.nama))
     if (tanpa.length) hasilGrup.push({ nama: 'Tanpa Kelas', anggota: tanpa })
     return hasilGrup
-  }, [siswa, daftarKelas, nilaiFilter])
+  }, [siswaTersaring, daftarKelas])
 
   const tambah = async (event) => {
     event.preventDefault()
@@ -320,14 +337,39 @@ export default function AdminDashboard() {
                     <option key={n} value={n}>{n}</option>
                   ))}
                 </select>
-                <Badge tone="biru">{siswa.length} akun</Badge>
+                <Badge tone="biru">{siswaTersaring.length} akun</Badge>
               </div>
             </div>
+
+            <div className="relative mt-3">
+              <input
+                value={cari}
+                onChange={(e) => setCari(e.target.value)}
+                placeholder="Cari NIS, nama, atau kelas…"
+                aria-label="Cari siswa berdasarkan NIS, nama, atau kelas"
+                className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-9 text-xs text-navy-900 outline-none transition placeholder:text-slate-400 focus:border-brand-400 focus:ring-2 focus:ring-brand-100"
+              />
+              <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              {cari && (
+                <button
+                  type="button"
+                  onClick={() => setCari('')}
+                  title="Hapus pencarian"
+                  aria-label="Hapus pencarian"
+                  className="absolute right-2 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+
             {grupSiswa.length === 0 ? (
               <p className="mt-4 rounded-xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500">
                 {siswa.length === 0
                   ? 'Belum ada siswa. Tambah manual atau import Excel.'
-                  : `Tidak ada siswa di kelas "${nilaiFilter}".`}
+                  : cari.trim()
+                    ? `Tidak ada siswa yang cocok dengan "${cari.trim()}".`
+                    : `Tidak ada siswa di kelas "${nilaiFilter}".`}
               </p>
             ) : (
               <div className="mt-4 space-y-5">

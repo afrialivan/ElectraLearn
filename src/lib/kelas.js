@@ -11,23 +11,31 @@ import { supabase } from './supabase'
 
 export const normalisasiKelas = (teks) => String(teks ?? '').trim()
 
-/** Ambil daftar kelas terurut (urutan lalu nama). */
+/** Pembanding abjad natural: XI → XII IPA → XII IPS, Kelas X di atas Kelas XI. */
+export function bandingKelas(a, b) {
+  return normalisasiKelas(a).localeCompare(normalisasiKelas(b), 'id', {
+    numeric: true,
+    sensitivity: 'base',
+  })
+}
+
+/** Ambil daftar kelas terurut abjad natural (bukan urutan penambahan). */
 export async function ambilDaftarKelas() {
   if (!supabase) return []
   const { data, error } = await supabase
     .from('kelas')
     .select('id,nama,urutan')
-    .order('urutan', { ascending: true })
-    .order('nama', { ascending: true })
-  if (!error) return data ?? []
+  if (!error) {
+    return [...(data ?? [])].sort((a, b) => bandingKelas(a.nama, b.nama))
+  }
 
   // Fallback sebelum migrasi: turunkan dari kelas siswa yang sudah ada.
   const { data: prof } = await supabase
     .from('profiles')
     .select('kelas')
     .eq('role', 'siswa')
-  const nama = [...new Set((prof ?? []).map((p) => normalisasiKelas(p.kelas)).filter(Boolean))].sort()
-  return nama.map((n, i) => ({ id: null, nama: n, urutan: i }))
+  const nama = [...new Set((prof ?? []).map((p) => normalisasiKelas(p.kelas)).filter(Boolean))]
+  return nama.sort(bandingKelas).map((n, i) => ({ id: null, nama: n, urutan: i }))
 }
 
 /** Cari kelas berdasarkan teks (trim + case-insensitive). Mengembalikan baris kelas atau null. */
