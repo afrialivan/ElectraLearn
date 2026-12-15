@@ -14,7 +14,7 @@ import { useMateri } from '../lib/materiContext'
 import { usePreview } from '../lib/previewContext'
 import { useProgress } from '../lib/progress'
 import { soalDariSesi } from '../lib/sesi'
-import { hitungRataSkor } from '../lib/skor'
+import { hitungNilaiSkor, skorLatihan } from '../lib/skor'
 import { supabase } from '../lib/supabase'
 
 function waktuMulai(iso) {
@@ -116,7 +116,10 @@ export default function Dashboard() {
     [daftarMateri, materiDibaca],
   )
   const semuaMateriDibaca = totalMateri > 0 && !materiBerikut
-  const rataSkor = hitungRataSkor(skor)
+  const daftarSkor = skorLatihan(skor)
+  const skorTerakhir = daftarSkor.length
+    ? hitungNilaiSkor(daftarSkor[daftarSkor.length - 1])
+    : null
   const nama = profil?.nama || profil?.username || 'Siswa'
 
   return (
@@ -234,9 +237,9 @@ export default function Dashboard() {
               <p className="text-lg font-extrabold text-navy-900">{soalSesi}</p>
               <p className="text-[10px] font-semibold text-slate-500">Soal sesi ini</p>
             </div>
-            <div>
-              <p className="text-lg font-extrabold text-navy-900">{rataSkor ?? '—'}</p>
-              <p className="text-[10px] font-semibold text-slate-500">Rata-rata</p>
+            <div title="Skor pengumpulan latihan terakhir (0–100)">
+              <p className="text-lg font-extrabold text-navy-900">{skorTerakhir ?? '—'}</p>
+              <p className="text-[10px] font-semibold text-slate-500">Skor</p>
             </div>
           </div>
         </Card>
