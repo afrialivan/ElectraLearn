@@ -156,7 +156,7 @@ export default function Simulasi() {
           </Badge>
         </div>
         <div className="p-4 sm:p-5">
-          <WaveViz frekuensi={info.f} warna={info.band.warna} warnaMagnet="#3B82F6" />
+          <WaveViz frekuensi={info.f} />
           <p className="mt-2 text-center text-[11px] text-slate-500">
             Makin rapat gelombang ⇒ makin tinggi frekuensi ⇒ makin pendek panjang gelombangnya.
           </p>
