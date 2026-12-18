@@ -80,9 +80,7 @@ function buatTitik(gelombang, fase) {
   for (let i = 0; i <= jumlahSampel; i += 1) {
     const u = i / jumlahSampel
     const dasar = titikSumbu(u)
-    const tepi = Math.min(1, u / 0.04, (1 - u) / 0.04)
-    const amplop = tepi * tepi * (3 - 2 * tepi)
-    const simpangan = Math.sin(2 * Math.PI * gelombang * u - fase) * amplop
+    const simpangan = Math.sin(2 * Math.PI * gelombang * u - fase)
 
     titikE.push({
       dasar,
