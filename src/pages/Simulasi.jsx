@@ -71,6 +71,34 @@ export default function Simulasi() {
     <div>
       {header}
 
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Card className="p-5">
+          <div className="flex items-center gap-2 text-brand-600"><Gauge size={17} /><p className="text-xs font-bold">Frekuensi (f)</p></div>
+          <p className="mt-3 text-2xl font-extrabold text-navy-900">{info.fTeks}</p>
+          <p className="mt-1 text-[11px] text-slate-500">{info.fIlmuh} Hz</p>
+        </Card>
+        <Card className="p-5">
+          <div className="flex items-center gap-2 text-cyan-600"><Ruler size={17} /><p className="text-xs font-bold">Panjang gelombang (λ)</p></div>
+          <p className="mt-3 text-2xl font-extrabold text-navy-900">{info.lambdaTeks}</p>
+          <p className="mt-1 text-[11px] text-slate-500">{info.lambdaIlmuh} m</p>
+        </Card>
+        <Card className="p-5">
+          <div className="flex items-center gap-2 text-violet-600"><Waves size={17} /><p className="text-xs font-bold">Jenis gelombang</p></div>
+          <div className="mt-3 flex items-center gap-2">
+            <span className="h-4 w-4 rounded-full" style={{ background: info.band.warna }} />
+            <p className="text-lg font-extrabold text-navy-900">{info.band.nama}</p>
+          </div>
+          <p className="mt-1 text-[11px] text-slate-500">Energi foton: {info.energiTeks}</p>
+        </Card>
+        <Card className="p-5">
+          <div className="flex items-center gap-2 text-amber-600"><Zap size={17} /><p className="text-xs font-bold">Hubungan</p></div>
+          <p className="mt-3 text-lg font-extrabold text-navy-900">c = f × λ</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+            {info.fIlmuh} Hz × {info.lambdaIlmuh} m = {formatIlmuh(C, 0)} m/s
+          </p>
+        </Card>
+      </div>
+
       <Card className="mb-6 p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -116,34 +144,6 @@ export default function Simulasi() {
           ))}
         </div>
       </Card>
-
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="p-5">
-          <div className="flex items-center gap-2 text-brand-600"><Gauge size={17} /><p className="text-xs font-bold">Frekuensi (f)</p></div>
-          <p className="mt-3 text-2xl font-extrabold text-navy-900">{info.fTeks}</p>
-          <p className="mt-1 text-[11px] text-slate-500">{info.fIlmuh} Hz</p>
-        </Card>
-        <Card className="p-5">
-          <div className="flex items-center gap-2 text-cyan-600"><Ruler size={17} /><p className="text-xs font-bold">Panjang gelombang (λ)</p></div>
-          <p className="mt-3 text-2xl font-extrabold text-navy-900">{info.lambdaTeks}</p>
-          <p className="mt-1 text-[11px] text-slate-500">{info.lambdaIlmuh} m</p>
-        </Card>
-        <Card className="p-5">
-          <div className="flex items-center gap-2 text-violet-600"><Waves size={17} /><p className="text-xs font-bold">Jenis gelombang</p></div>
-          <div className="mt-3 flex items-center gap-2">
-            <span className="h-4 w-4 rounded-full" style={{ background: info.band.warna }} />
-            <p className="text-lg font-extrabold text-navy-900">{info.band.nama}</p>
-          </div>
-          <p className="mt-1 text-[11px] text-slate-500">Energi foton: {info.energiTeks}</p>
-        </Card>
-        <Card className="p-5">
-          <div className="flex items-center gap-2 text-amber-600"><Zap size={17} /><p className="text-xs font-bold">Hubungan</p></div>
-          <p className="mt-3 text-lg font-extrabold text-navy-900">c = f × λ</p>
-          <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-            {info.fIlmuh} Hz × {info.lambdaIlmuh} m = {formatIlmuh(C, 0)} m/s
-          </p>
-        </Card>
-      </div>
 
       <Card className="mt-6 overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-4">
