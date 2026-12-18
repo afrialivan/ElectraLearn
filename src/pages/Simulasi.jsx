@@ -99,7 +99,7 @@ export default function Simulasi() {
         </Card>
       </div>
 
-      <Card className="mb-6 p-5 sm:p-6">
+      <Card className="my-6 p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-xs font-extrabold text-navy-900">Slider frekuensi</p>
